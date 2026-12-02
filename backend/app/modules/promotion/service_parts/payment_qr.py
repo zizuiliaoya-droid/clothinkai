@@ -64,6 +64,9 @@ class PromotionPaymentQrMixin(PromotionServiceBase):
         if promotion is None:
             raise PromotionNotFoundError(f"推广 {promotion_id} 不存在")
         actor = await self._flow_actor(user)
+        from app.modules.promotion.read_access import require_promotion_owner
+
+        require_promotion_owner(promotion, actor)
         if not can_write_field("promotion", "payment_qr", actor.field_ctx):
             raise FieldPermissionDenied(field="payment_qr", entity="promotion")
         settlement_status = await self._assert_payment_qr_changeable(promotion, user)

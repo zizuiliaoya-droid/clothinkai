@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // 弹窗从列表页拆出来后，打开时的表单初值改由弹窗自己按 target 填：这里钉住「打开就带出原值、换一条单就换值」。
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import dayjs from "dayjs";
@@ -11,7 +11,8 @@ import { ResubmitModal } from "./ResubmitModal";
 import { ReturnWaybillModal } from "./ReturnWaybillModal";
 import { SourceExtraModal } from "./SourceExtraModal";
 
-vi.mock("@/features/promotion/api", () => ({}));
+const api = vi.hoisted(() => ({ setReturnWaybill: vi.fn(async () => ({})) }));
+vi.mock("@/features/promotion/api", () => api);
 vi.mock("@/features/product/api", () => ({
   listSkusByStyle: () => Promise.resolve([]),
 }));
@@ -38,7 +39,7 @@ beforeAll(() => {
   }
 });
 
-afterEach(cleanup);
+afterEach(() => {cleanup(); vi.clearAllMocks();});
 
 function wrap(node: ReactNode) {
   const qc = new QueryClient();
@@ -56,6 +57,24 @@ function promo(over: Partial<Promotion>): Promotion {
 }
 
 describe("拆出的弹窗按 target 填初值", () => {
+  it("寄回信息先要求运费，明确填写0后一起保存", async () => {
+    render(wrap(<ReturnWaybillModal target={promo({return_waybill: "SF001"})} onClose={() => {}} />));
+    fireEvent.submit(document.querySelector(".ant-modal-body form")!);
+    expect(await screen.findByText("请填写寄回运费，无运费填0")).toBeTruthy();
+    expect(api.setReturnWaybill).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("寄回运费"), {target: {value: "0"}});
+    fireEvent.submit(document.querySelector(".ant-modal-body form")!);
+    await waitFor(() => expect(api.setReturnWaybill).toHaveBeenCalledWith("p1", "SF001", {
+      return_shipping_fee: "0", return_shipping_payer: "博主垫付",
+    }));
+  });
+
+  it("已有付款单据只修改单号，不覆盖锁定运费", async () => {
+    render(wrap(<ReturnWaybillModal target={promo({return_waybill: "SF001", existing_settlement_status: "已付款", return_shipping_fee: "18"})} onClose={() => {}} />));
+    expect((screen.getByLabelText("寄回运费") as HTMLInputElement).disabled).toBe(true);
+    fireEvent.submit(document.querySelector(".ant-modal-body form")!);
+    await waitFor(() => expect(api.setReturnWaybill).toHaveBeenCalledWith("p1", "SF001", undefined));
+  });
   it("寄回单号：打开带出原单号，换一条单换成它的", async () => {
     const { rerender } = render(
       wrap(<ReturnWaybillModal target={promo({ return_waybill: "SF001" })} onClose={() => {}} />)

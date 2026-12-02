@@ -25,7 +25,7 @@ from app.core.metrics import settlement_created_via_event_total
 from app.modules.auth.models import Tenant
 from app.modules.finance.domain import format_settlement_no
 from app.modules.finance.enums import SettlementStatus
-from app.modules.finance.models import Settlement
+from app.modules.finance.models import Settlement, SettlementExtraItem
 from app.modules.finance.repository import SettlementRepository
 from app.modules.flow.line_events import LineEventRepository, LineEventType
 from app.modules.promotion.events import SettlementRequested, SettlementResubmitted
@@ -88,11 +88,24 @@ async def on_settlement_requested(event: SettlementRequested, session: AsyncSess
         pr_id=event.pr_id,
         settlement_no=settlement_no,
         amount=event.amount,
-        total_amount=event.amount,  # 初始无 extra_item
+        total_amount=event.amount + event.return_shipping_fee,
         settlement_status=SettlementStatus.PENDING_PAYMENT.value,
         request_event_id=event.event_id,
     )
     repo.add(settlement)
+
+    if event.return_shipping_fee > 0:
+        session.add(
+            SettlementExtraItem(
+                id=uuid4(),
+                tenant_id=event.tenant_id,
+                settlement_id=settlement.id,
+                item_type="运费",
+                amount=event.return_shipping_fee,
+                remark="PR登记寄回运费",
+                created_by=event.requested_by,
+            )
+        )
 
     # 5. 立即 flush（FB6：UNIQUE / FK 错误在 dispatch 阶段就暴露，不延迟到外层 commit）
     try:

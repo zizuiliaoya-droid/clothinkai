@@ -51,9 +51,12 @@ async def test_no_permission_queries_nothing():
     session = AsyncMock()
     access = PromotionReadAccess(session)
     perms = EffectivePermissions("user", frozenset({"report.*:read"}))
-    assert await access.visible_ids([uuid4()], tenant_id=uuid4(), perms=perms) == set()
+    assert (
+        await access.visible_ids([uuid4()], tenant_id=uuid4(), perms=perms, role_codes=frozenset())
+        == set()
+    )
     with pytest.raises(PermissionDeniedError):
-        await access.get(uuid4(), tenant_id=uuid4(), perms=perms)
+        await access.get(uuid4(), tenant_id=uuid4(), perms=perms, role_codes=frozenset())
     session.execute.assert_not_called()
 
 
@@ -70,10 +73,12 @@ async def test_batch_has_one_id_only_select_and_shared_guards():
 
     access = PromotionReadAccess(SimpleNamespace(execute=execute))
     perms = EffectivePermissions("user", frozenset({"promotion:read"}))
-    assert await access.visible_ids([pid, uuid4()], tenant_id=tenant, perms=perms) == {pid}
+    assert await access.visible_ids(
+        [pid, uuid4()], tenant_id=tenant, perms=perms, role_codes=frozenset()
+    ) == {pid}
     assert len(calls) == 1
     assert list(calls[0].selected_columns.keys()) == ["id"]
-    assert await access.get(pid, tenant_id=tenant, perms=perms) is None
+    assert await access.get(pid, tenant_id=tenant, perms=perms, role_codes=frozenset()) is None
     for statement in calls:
         sql = str(
             statement.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True})

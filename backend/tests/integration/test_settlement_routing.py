@@ -157,6 +157,7 @@ class TestPayableRouting:
             payment_qr=has_qr,
             # 寄拍要有寄回单号（★¹⁵），这里只测分流
             return_waybill="SF1234567890" if mode == "寄拍" else None,
+            return_shipping_fee=Decimal("0") if mode == "寄拍" else None,
         )
         pid, line_id = promo.id, promo.line_id
         svc = PromotionService(session)
@@ -204,6 +205,7 @@ class TestPayableRouting:
             cooperation_mode="寄拍",
             quote_amount=Decimal("0.00"),
             return_waybill="SF1",
+            return_shipping_fee=Decimal("0"),
         )
         await PromotionService(session).review(promo.id, _APPROVE, flow_users.pr_manager)
         assert [e for e in event_capture if e.event_type == "SettlementRequested"] == []
@@ -228,7 +230,11 @@ class TestPayableRouting:
         svc = PromotionService(session)
         with pytest.raises(FlowGateMissingError) as exc:
             await svc.review(promo.id, _APPROVE, flow_users.pr_manager)
-        assert [m["key"] for m in exc.value.details["missing"]] == ["return_waybill", "payment_qr"]
+        assert [m["key"] for m in exc.value.details["missing"]] == [
+            "return_waybill",
+            "return_shipping_fee",
+            "payment_qr",
+        ]
         rejected = await svc.review(
             promo.id,
             PromotionReviewRequest(

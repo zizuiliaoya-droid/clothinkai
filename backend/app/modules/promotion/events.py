@@ -47,6 +47,7 @@ class SettlementRequested:
     requested_at: datetime
     line_id: UUID | None = None
     """推广单的主线号：监听写 ``settlement.created`` 用（流程线 6.3）；没带时监听按推广单回查。"""
+    return_shipping_fee: Decimal = Decimal(0)
 
 
 @dataclass(frozen=True)

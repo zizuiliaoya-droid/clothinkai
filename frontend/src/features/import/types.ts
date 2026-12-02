@@ -53,10 +53,11 @@ export interface ImportJobImageNote {
   reason: string | null;
 }
 
-/** GET /api/imports/batches/{id}/notes 的一行：提示与补空明细（只有字段名，不含值）。 */
+/** GET /api/imports/batches/{id}/notes：安全失败原因与附加明细，不含原始数据。 */
 export interface ImportJobNote {
   row_number: number;
   status: ImportJobStatus;
+  error_detail: string | null;
   warnings: string[];
   filled: { object_type: string; object_label: string; fields: string[] }[];
   image?: ImportJobImageNote | null;

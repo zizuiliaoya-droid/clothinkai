@@ -19,6 +19,7 @@ import type { FreightModalMode } from "./FreightModal";
 import { ContentCategoryEditor } from "./ContentCategoryEditor";
 import { PlatformPostsEditor } from "./PlatformPostsEditor";
 import { useReadOnlySupport } from "@/stores/supportStore";
+import { BloggerHoverCard } from "@/components/BloggerHoverCard/BloggerHoverCard";
 
 const dash = (v: ReactNode) => (v == null || v === "" ? "—" : v);
 
@@ -65,6 +66,10 @@ export function PromotionDetailPanel({
       {data.completed_at && <Tag color="green">已完结 · {data.completed_at.slice(0, 10)}</Tag>}
       <FieldBlock ui={ui} group="cooperation" title="合作信息">
         <Descriptions size="small" column={{ xs: 1, sm: 2 }}>
+          <Descriptions.Item label="合作博主"><BloggerHoverCard bloggerId={data.blogger_id} bloggerName={data.blogger_nickname}>
+            <Typography.Link>{data.blogger_nickname || "未填写昵称"}</Typography.Link>
+          </BloggerHoverCard></Descriptions.Item>
+          <Descriptions.Item label="博主账号">{data.blogger_account ? `${data.blogger_platform || data.platform} · ${data.blogger_account}` : "—"}</Descriptions.Item>
           <Descriptions.Item label="合作模式">{dash(data.cooperation_mode)}</Descriptions.Item>
           <Descriptions.Item label="合作平台">{dash(data.platform)}</Descriptions.Item>
           <Descriptions.Item label="内容分类"><ContentCategoryEditor promotion={data} /></Descriptions.Item>
@@ -136,8 +141,12 @@ export function PromotionDetailPanel({
           </Descriptions.Item>
         </Descriptions>
       </FieldBlock>
-      <FieldBlock ui={ui} group="return_waybill" title="寄回单号" onEdit={onEditWaybill ? () => onEditWaybill(data) : undefined}>
-        {dash(data.return_waybill)}
+      <FieldBlock ui={ui} group="return_waybill" title="寄回信息" onEdit={onEditWaybill ? () => onEditWaybill(data) : undefined}>
+        <Descriptions size="small" column={1}>
+          <Descriptions.Item label="寄回单号">{dash(data.return_waybill)}</Descriptions.Item>
+          {data.return_shipping_fee != null && <Descriptions.Item label="寄回运费">¥{data.return_shipping_fee}</Descriptions.Item>}
+          {data.return_shipping_payer && <Descriptions.Item label="付款方式">{data.return_shipping_payer}</Descriptions.Item>}
+        </Descriptions>
       </FieldBlock>
       <FieldBlock ui={ui} group="other_info" title="其他信息" onEdit={onEditOther ? () => onEditOther(data) : undefined}>
         <Descriptions size="small" column={1}>

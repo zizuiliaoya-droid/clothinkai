@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   Button,
   Card,
@@ -10,10 +10,11 @@ import {
   Typography,
 } from "antd";
 import { ReloadOutlined, SearchOutlined } from "@ant-design/icons";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnsType, SorterResult, SortOrder } from "antd/es/table/interface";
 import type { Dayjs } from "dayjs";
 import { ImportUploadButton } from "@/components/ImportUploadButton";
+import { ImportResultModal } from "@/components/ImportResultModal/ImportResultModal";
 
 interface DailyPage<T> {
   items: T[];
@@ -75,6 +76,8 @@ export function DailyDataPage<
   numericFilters = [],
   idLabel = "商品ID",
 }: Props<T>) {
+  const qc = useQueryClient();
+  const [importBatchId, setImportBatchId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
   const [dateRange, setDateRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
@@ -101,6 +104,9 @@ export function DailyDataPage<
     queryKey: [queryKey, params],
     queryFn: () => fetchFn(params),
   });
+  const refreshImportedData = useCallback(() => {
+    void qc.invalidateQueries({ queryKey: [queryKey] });
+  }, [qc, queryKey]);
 
   // 动态收集 extra 中出现的所有列名，并排除已作为固定列展示的列（避免重复列 + key 冲突）
   const extraColumns = useMemo<ColumnsType<T>>(() => {
@@ -186,6 +192,9 @@ export function DailyDataPage<
             label={importLabel ?? "导入 Excel"}
             invalidateKeys={[[queryKey]]}
             templateColumns={importColumns}
+            columnsNote={importSource === "wanxiangtai" ? "请按日明细导出；多天汇总数据不能直接计入单日日报。" : undefined}
+            onUploaded={setImportBatchId}
+            onExistingBatch={setImportBatchId}
           />
         ) : null
       }
@@ -259,6 +268,12 @@ export function DailyDataPage<
             setPageSize(ps);
           },
         }}
+      />
+      <ImportResultModal
+        open={importBatchId !== null}
+        batchId={importBatchId}
+        onComplete={refreshImportedData}
+        onClose={() => setImportBatchId(null)}
       />
     </Card>
   );

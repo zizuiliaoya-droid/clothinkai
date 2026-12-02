@@ -37,11 +37,11 @@ export interface ImportResultModalProps {
 }
 
 /**
- * 一次导入的结果（8a-6，只对重复规则可切换的来源打开：商品资料、博主）。
+ * 一次导入的结果（商品资料、博主及日报来源）。
  *
  * 每 2 秒轮询批次直到不再处理中（最多 2 分钟，超时提示去导入记录页看）；按行显示
  * 新增 / 仅补空 / 重复已跳过 / 冲突 / 失败，另显示补空对象数与内嵌主图款数（读过内嵌图时）；
- * 下面分页列出带提示、补空或主图结果的行。
+ * 下面分页列出失败行，以及带提示、补空或主图结果的行。
  */
 export function ImportResultModal({ open, batchId, onClose, onComplete }: ImportResultModalProps) {
   const navigate = useNavigate();
@@ -98,6 +98,19 @@ export function ImportResultModal({ open, batchId, onClose, onComplete }: Import
         const s = ROW_STATUS[v] ?? { label: v, color: "default" };
         return <Tag color={s.color}>{s.label}</Tag>;
       },
+    },
+    {
+      title: "失败原因",
+      dataIndex: "error_detail",
+      width: 260,
+      render: (detail: string | null, row) =>
+        row.status === "failed" ? (
+          <Typography.Text type="danger">
+            {detail?.replace(/^RowValidationError:\s*/, "") || "未记录具体原因"}
+          </Typography.Text>
+        ) : (
+          "—"
+        ),
     },
     {
       title: "提示",
@@ -228,21 +241,33 @@ export function ImportResultModal({ open, batchId, onClose, onComplete }: Import
               message={`本批次还有 ${batch.pending_conflicts} 条冲突待处理（冲突的对象没有被改动）`}
             />
           )}
+          {(batch.error_summary || (batch.status === "failed" && batch.total_rows === 0)) && (
+            <Alert
+              type="error"
+              showIcon
+              message="批次处理失败原因"
+              description={batch.error_summary || "未读取到有效数据。请检查工作表和表头，或到导入记录查看并重试。"}
+            />
+          )}
           {batch.failed > 0 && (
             <Alert
               type="error"
               showIcon
-              message={`有 ${batch.failed} 行失败，可到「导入记录」页下载失败明细后改文件重导或重试`}
+              message={`有 ${batch.failed} 行失败，原因见下方；也可到「导入记录」页下载失败明细`}
             />
           )}
-          <Typography.Text strong>提示、补空与主图明细</Typography.Text>
+          {batch.failed > 0 && batch.source === "wanxiangtai" && (
+            <Alert type="info" showIcon message="万相台文件请按日明细导出"
+              description="日期为多天汇总区间（例如 20261130至20261201）的合计不能导入单日日报；请重新导出按日明细后上传。" />
+          )}
+          <Typography.Text strong>失败原因、提示、补空与主图明细</Typography.Text>
           <Table
             rowKey="row_number"
             size="small"
             loading={notesQuery.isLoading}
             columns={columns}
             dataSource={notesQuery.data?.items ?? []}
-            locale={{ emptyText: "没有提示、补空或主图结果" }}
+            locale={{ emptyText: "没有失败、提示、补空或主图结果" }}
             pagination={{
               current: notesPage,
               pageSize: NOTES_PAGE_SIZE,
@@ -250,7 +275,7 @@ export function ImportResultModal({ open, batchId, onClose, onComplete }: Import
               onChange: setNotesPage,
               showSizeChanger: false,
             }}
-            scroll={{ x: 800 }}
+            scroll={{ x: 1060 }}
           />
         </Space>
       )}

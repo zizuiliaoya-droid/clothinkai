@@ -3,7 +3,7 @@
 一条「PR 甲谈款定稿生成推广单」的线，谈款段 3 条（提交快照、定稿、定稿前留言）、推广段 7 条（建单、推送、收款码、
 审核通过、推广阶段贴图留言、复盘、PATCH），按角色读：
 - 第 1 层：仓库、线外 PR、不存在的线 → 404 ``LINE_NOT_FOUND``；财务没有 ``promotion:read``，靠结款单进来（注入 T_403、T_FIN）
-- 第 2 层：财务只见谈款 / 留言 / 结款三组；PR 乙看 PR 甲的单 → 谈款段折成 ``hidden_segments`` 一行、只见推广阶段留言（注入 T_ROW）；
+- 第 2 层：财务只见谈款 / 留言 / 结款三组；推广转交给 PR 乙后 → 甲的谈款段折成 ``hidden_segments`` 一行（注入 T_ROW）；
   个人撤销分组 scope 生效
 - 第 3 层：运营删服务费 / 应付 / 收件（含 snapshot、diff 内层），收款码附件不签名（注入 T_ATT：先签后滤 → 签过收款码）；
   没登记的键连管理员也删
@@ -509,8 +509,19 @@ class TestLayerTwo:
     async def test_pr2_sees_hidden_negotiation_segment(
         self, session: AsyncSession, flow_users: Any, line: _Line, signed: list[str]
     ) -> None:
-        """7c-10：PR 乙打开 PR 甲谈款生成的推广单——推广段照看，谈款段（含定稿前的留言）折成一行。"""
+        """非负责人不可读；推广转给乙后，乙能读推广段，但不能借此看甲的谈款。"""
+        from app.modules.promotion.models import Promotion
+
         svc = LineEventService(session)
+        with pytest.raises(LineNotFoundError):
+            await svc.read(line.line_id, flow_users.pr2)
+        own = await svc.read(line.line_id, flow_users.pr)
+        assert own.hidden_segments == [] and len(own.events) == 10
+        assert [e.note for e in _by_type(own)["line.comment"]] == ["推广阶段留言", "谈款阶段留言"]
+
+        promotion = await session.get(Promotion, line.promotion_id)
+        promotion.pr_id = flow_users.pr2.id
+        await session.flush()
         resp = await svc.read(line.line_id, flow_users.pr2)
         assert resp.negotiation is None and resp.promotion is not None
         assert [h.model_dump() for h in resp.hidden_segments] == [
@@ -521,10 +532,9 @@ class TestLayerTwo:
         assert not any(t.startswith("negotiation.") for t in types)
         assert [e.note for e in types["line.comment"]] == ["推广阶段留言"]
 
-        # 对照：PR 甲（谈款页按 line_id 读）两段都看得到，定稿前后的留言都在
-        own = await svc.read(line.line_id, flow_users.pr)
-        assert own.hidden_segments == [] and len(own.events) == 10
-        assert [e.note for e in _by_type(own)["line.comment"]] == ["推广阶段留言", "谈款阶段留言"]
+        # 原谈款负责人不能用谈款入口旁路读取已转交的推广事件。
+        with pytest.raises(LineNotFoundError):
+            await svc.read(line.line_id, flow_users.pr)
 
     async def test_finance_only_three_groups(
         self, session: AsyncSession, flow_users: Any, line: _Line, signed: list[str]
@@ -643,9 +653,11 @@ class TestUiComment:
         self, session: AsyncSession, flow_users: Any, line: _Line, signed: list[str]
     ) -> None:
         svc = LineEventService(session)
-        for user in (flow_users.pr, flow_users.pr2, flow_users.pr_manager):
+        for user in (flow_users.pr, flow_users.pr_manager):
             resp = await svc.read(line.line_id, user)
             assert resp.ui["actions"]["comment"] == {"state": "enabled"}
+        with pytest.raises(LineNotFoundError):
+            await svc.read(line.line_id, flow_users.pr2)
         for user in (flow_users.operations, flow_users.finance):
             resp = await svc.read(line.line_id, user)
             assert "comment" not in resp.ui["actions"]
@@ -966,6 +978,10 @@ class TestLegacy:
             ("negotiation.submitted_at", "PR 提交谈款审核"),
             ("negotiation.created_at", "PR 新建谈款"),
         ]
+        with pytest.raises(LineNotFoundError):
+            await svc.read(promo.line_id, flow_users.pr2)
+        promo.pr_id = flow_users.pr2.id
+        await session.flush()
         other = await svc.read(promo.line_id, flow_users.pr2)
         assert [p.source for p in other.legacy] == ["promotion.created_at"]
 

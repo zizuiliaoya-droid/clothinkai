@@ -215,7 +215,7 @@ async def get_batch_notes(
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> ImportJobNotesPage:
-    """有提示或补空的行（行号、类别、提示、补空字段名；不含受保护字段的值）。批次不可见 → 404。"""
+    """失败或有附加明细的行（安全失败原因、提示、补空字段名、主图结果）；批次不可见 → 404。"""
     items, total = await service.batch_notes(batch_id, user, perms, page=page, page_size=page_size)
     return ImportJobNotesPage(items=items, total=total, page=page, page_size=page_size)
 

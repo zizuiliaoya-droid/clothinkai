@@ -47,12 +47,13 @@ it.each([false, true])("空工作微信字典，新建在enabled=%s时遵守准�
   fireEvent.click(screen.getByRole("button", {name: /新建博主/}));
   fireEvent.change(screen.getByLabelText("账号"), {target: {value: "xhs-new"}});
   fireEvent.change(screen.getByLabelText("昵称"), {target: {value: "新博主"}});
+  fireEvent.change(screen.getByLabelText("主页链接"), {target: {value: "https://www.douyin.com/user/new-blogger"}});
   fireEvent.submit(document.querySelector(".ant-modal-body form")!);
   if (enabled) {
     expect(await screen.findByText("请选择认领使用的工作微信")).toBeTruthy();
     expect(api.createBlogger).not.toHaveBeenCalled();
   } else {
-    await waitFor(() => expect(api.createBlogger).toHaveBeenCalledWith(expect.objectContaining({xiaohongshu_id: "xhs-new", nickname: "新博主", platform: "抖音"})));
+    await waitFor(() => expect(api.createBlogger).toHaveBeenCalledWith(expect.objectContaining({xiaohongshu_id: "xhs-new", nickname: "新博主", platform: "抖音", homepage_url: "https://www.douyin.com/user/new-blogger"})));
     expect(api.createBlogger.mock.calls[0][0].claim_work_wechat_id).toBeUndefined();
   }
 });

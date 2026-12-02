@@ -132,6 +132,7 @@ def _promotion_doc(stage: str, column: str, **override: Any) -> PromotionDoc:
         "quote_amount": Decimal("500.00"),
         "has_payment_qr": True,
         "return_waybill": "SF1234567890",
+        "return_shipping_fee": Decimal("0"),
         "has_recall_waybill": False,
         "metrics_available_from": date(2026, 10, 27),
         **_COLUMN_STATE[column],
@@ -353,9 +354,10 @@ _PROMOTION_ROWS: dict[tuple[str, str], list[tuple[list[str], str]]] = {
         (_labels("B"), "改改改隐隐读"),
         (_labels("CDEFGH"), "读读改隐隐读"),
     ],
-    # 颜色尺码明细：A 列主管改★（推送弹窗）；财务 E 列起读；历史单按 A 列
+    # A列本人PR可补明细（行归属在service校验），历史单仍主管改；财务E列起读。
     ("field", "goods_items"): [
-        (_labels("A") + _labels("CDEF", history=True), "读改改隐读隐"),
+        (_labels("A"), "改改改隐读隐"),
+        (_labels("CDEF", history=True), "读改改隐读隐"),
         (_labels("BCD"), "读读改隐读读"),
         (_labels("EFGH"), "读读改读读读"),
     ],

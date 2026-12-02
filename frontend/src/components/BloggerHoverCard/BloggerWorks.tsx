@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Button, Collapse, Form, Input, Modal, Space, Table, Tag, Typography, message } from "antd";
+import { Alert, Button, Drawer, Form, Input, Modal, Space, Table, Tag, Typography, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ImportUploadButton } from "@/components/ImportUploadButton";
@@ -73,11 +73,11 @@ export function BloggerWorks({ bloggerId, enabled }: { bloggerId: string; enable
   const [form] = Form.useForm<WorkInput>();
   const readOnly = useReadOnlySupport();
   const qc = useQueryClient();
-  const basic = useQuery({ queryKey: ["blogger-card-basic", bloggerId], queryFn: () => getBlogger(bloggerId), enabled, staleTime: 60_000 });
+  const basic = useQuery({ queryKey: ["blogger-card-basic", bloggerId], queryFn: () => getBlogger(bloggerId), enabled: enabled || expanded, staleTime: 60_000 });
   const query = useQuery({
     queryKey: ["blogger-works", bloggerId, dateFrom, dateTo, page],
     queryFn: () => listWorks(bloggerId, { page, date_from: dateFrom || undefined, date_to: dateTo || undefined }),
-    enabled: enabled && expanded,
+    enabled: expanded,
   });
   const save = useMutation({
     mutationFn: (values: WorkInput) => saveWork(bloggerId, values),
@@ -105,7 +105,9 @@ export function BloggerWorks({ bloggerId, enabled }: { bloggerId: string; enable
       <Typography.Text type="secondary">粉丝 {numberText(basic.data.follower_count)}</Typography.Text>
       {basic.data.homepage_url && <a href={basic.data.homepage_url} target="_blank" rel="noopener noreferrer">打开主页</a>}
     </Space>}
-    <Collapse size="small" onChange={(keys) => setExpanded(keys.length > 0)} items={[{ key: "works", label: "作品与采集记录", children: <>
+    <Button block onClick={(event) => { event.stopPropagation(); setExpanded(true); }}>作品与采集记录</Button>
+    <Drawer title="作品与采集记录" placement="right" width="min(1080px, 100vw)" open={expanded} onClose={(event) => { event.stopPropagation(); setExpanded(false); }} destroyOnHidden>
+      <div onClick={(event) => event.stopPropagation()}>
       <Space wrap style={{ marginBottom: 8 }}>
         <label>发布起日<Input aria-label="发布起日" type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} /></label>
         <label>发布止日<Input aria-label="发布止日" type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} /></label>
@@ -123,7 +125,8 @@ export function BloggerWorks({ bloggerId, enabled }: { bloggerId: string; enable
         pagination={{ current: page, total: query.data?.total, pageSize: 10, showSizeChanger: false, onChange: setPage, showTotal: (total) => `共 ${total} 件作品` }}
         expandable={{ expandedRowRender: (row) => <WorkHistory bloggerId={bloggerId} snapshotId={row.id} /> }}
       />}
-    </> }]} />
+      </div>
+    </Drawer>
     <Modal title="补录作品采集记录" open={editing} onCancel={() => setEditing(false)} onOk={() => form.submit()} confirmLoading={save.isPending} width={600}>
       <Typography.Paragraph type="secondary">作品 ID 与稳定链接至少填一项；同一作品后续采集保持相同标识方式。计数可填 14.3w，未采到留空。</Typography.Paragraph>
       <Form form={form} layout="vertical" onFinish={(values) => save.mutate(values)}>

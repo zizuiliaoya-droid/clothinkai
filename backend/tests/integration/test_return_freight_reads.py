@@ -128,7 +128,9 @@ async def test_freight_self_review_is_forbidden_even_star(
     else:
         p.pr_id = user.id
     await session.flush()
-    f = await ReturnFreightService(session).submit(p.id, FreightSubmitRequest(), flow_users.pr)
+    f = await ReturnFreightService(session).submit(
+        p.id, FreightSubmitRequest(), flow_users.pr if actual_negotiator else user
+    )
     response = await _call(
         session, user, "POST", f"/api/return-freight-payments/{f.id}/review", {"action": "approve"}
     )
@@ -220,8 +222,8 @@ async def test_missing_owner_can_be_read_but_never_reviewed(
     p = freight_promotion
     p.pr_id = None
     await session.flush()
-    f = await ReturnFreightService(session).submit(p.id, FreightSubmitRequest(), flow_users.pr)
     user = getattr(flow_users, who)
+    f = await ReturnFreightService(session).submit(p.id, FreightSubmitRequest(), user)
     read = await _call(session, user, "GET", f"/api/return-freight-payments/{f.id}")
     assert read.status_code == 200, read.text
     assert read.json()["ui"]["actions"]["freight_review"]["state"] == "disabled"

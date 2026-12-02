@@ -165,6 +165,11 @@ class TestReceiverRead:
         # 财务仅有财务 / 报表等读取；两者均没有完整推广详情入口权限。
         actor = await svc._flow_actor(user)
         assert actor.perms.has("promotion", "read") is detail_allowed, who
+        if who == "pr2":
+            # 有推广读取权限仍受本人范围限制，不能直连取得他人的收件信息。
+            with pytest.raises(PromotionNotFoundError):
+                await svc.get_promotion(promo.id, user)
+            return
         if detail_allowed:
             resp = await svc.get_promotion(promo.id, user)
         else:
@@ -1091,7 +1096,7 @@ class TestFlowUi:
             },
             "fields": {
                 "goods": {"state": "read"},
-                "goods_items": {"state": "read"},
+                "goods_items": {"state": "edit"},
                 "cooperation": {"state": "read"},
                 "cooperation_mode": {"state": "read"},
                 "quote_amount": {"state": "read"},
@@ -1553,7 +1558,7 @@ class TestReplaceItems:
     @pytest.mark.parametrize(
         ("ship_status", "who", "allowed"),
         [
-            ("待发货", "pr", False),  # A 列 PR 读
+            ("待发货", "pr", True),  # 本人可在推送前补充款式/颜色尺码
             (None, "pr", False),  # 历史单按 A 列
             (None, "pr_manager", True),
             ("待打单", "pr_manager", False),  # 推送后只有管理员
@@ -1606,7 +1611,7 @@ class TestReplaceItems:
         with pytest.raises(PromotionNotFoundError):
             await svc.replace_items(uuid4(), bad, flow_users.pr_manager)
         with pytest.raises(FieldPermissionDenied):
-            await svc.replace_items(promo.id, bad, flow_users.pr)
+            await svc.replace_items(promo.id, bad, flow_users.operations)
         with pytest.raises(ValidationError) as exc_info:
             await svc.replace_items(promo.id, bad, flow_users.pr_manager)
         assert exc_info.value.details == {
@@ -1648,9 +1653,8 @@ class TestReplaceItems:
         ops = await _call(session, flow_users.operations, "PUT", path, body)
         assert (ops.status_code, ops.json()["code"]) == (403, "PERMISSION_DENIED")
         pr = await _call(session, flow_users.pr, "PUT", path, body)
-        assert pr.status_code == 403
-        assert pr.json()["code"] == "FIELD_PERMISSION_DENIED"
-        assert pr.json()["details"]["fields"] == ["goods_items"]
+        assert pr.status_code == 200, pr.text
+        assert pr.json()["ui"]["actions"]["ship_push"]["state"] == "disabled"
         ok = await _call(session, flow_users.pr_manager, "PUT", path, body)
         assert ok.status_code == 200, ok.text
         assert [i["style_id"] for i in ok.json()["items"]] == [str(suit.top.id), str(suit.pants.id)]

@@ -25,6 +25,7 @@ import {
   type ReceiverPrefill,
 } from "../negotiationDialogs";
 import type { NegotiationReceiverConfirm, NegotiationReceiverUpdate } from "../types";
+import { ITEMS_OPTIONAL_HINT } from "../negotiationForm";
 import type { NegotiationDialogTarget } from "./ManagerReviewModal";
 import { useNegotiationFeedback } from "./useNegotiationFeedback";
 
@@ -185,6 +186,10 @@ export function NegotiationReceiverModal({ target, onClose }: Props) {
     >
       {proxy && <Alert type="info" showIcon style={{ marginTop: 16 }} message={proxy} />}
       {prefill?.note && <Alert type="warning" showIcon style={{ marginTop: 12 }} message={prefill.note} />}
+      {ready && row && (!row.items.length || row.items.some(item => !item.sku_id)) && (
+        <Alert type="warning" showIcon style={{ marginTop: 12 }} message={ITEMS_OPTIONAL_HINT}
+          description="可先确认收货信息生成推广单，再到推广管理补齐颜色尺码后推送发货。" />
+      )}
       {rest && <Alert type="error" showIcon style={{ marginTop: 12 }} message={rest} />}
       <Spin spinning={!ready}>
         <Form form={form} layout="vertical" style={{ marginTop: 16 }}>

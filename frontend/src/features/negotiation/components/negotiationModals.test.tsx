@@ -50,10 +50,10 @@ vi.mock("@/features/product/api", () => ({
         : [{ id: "k-2", style_id: styleId, sku_code: "SKU-9-WHT-S", color: "白色", size: "S" }]
     ),
 }));
-const accountAccess = vi.hoisted(() => ({canWriteAmount: true}));
+const accountAccess = vi.hoisted(() => ({canWriteAmount: true, grouped: false}));
 vi.mock("@/features/blogger/accounts", async importOriginal => ({
   ...await importOriginal<typeof import("@/features/blogger/accounts")>(),
-  getAccountGroup: () => Promise.resolve({group: null, accounts: [{id: "b-1", platform: "小红书", account: "xhs-1", nickname: "小美", available_for_new_cooperation: true}], can_manage: false, can_read_quote: true, can_write_quote: false, can_write_amount: accountAccess.canWriteAmount}),
+  getAccountGroup: () => Promise.resolve({group: accountAccess.grouped ? {id: "g-dual", name: "小美双平台", account_ids: ["b-1", "b-2"], quotes: []} : null, accounts: [{id: "b-1", platform: "小红书", account: "xhs-1", nickname: "小美", available_for_new_cooperation: true}, ...(accountAccess.grouped ? [{id: "b-2", platform: "抖音", account: "dy-2", nickname: "小美抖音", available_for_new_cooperation: true}] : [])], can_manage: false, can_read_quote: true, can_write_quote: false, can_write_amount: accountAccess.canWriteAmount}),
   resolveAccountQuote: () => Promise.resolve({matched: false, reference_amount: null, can_write_amount: true, can_read_quote: true}),
 }));
 vi.mock("@/features/blogger/api", () => ({
@@ -84,6 +84,7 @@ beforeEach(() => {
   for (const fn of Object.values(api)) fn.mockReset();
   flow.getLineEvents.mockReset().mockResolvedValue({ events: [], truncated: false });
   accountAccess.canWriteAmount = true;
+  accountAccess.grouped = false;
   api.othersInProgress.mockResolvedValue([]);
   api.negotiationGoodsMembers.mockResolvedValue({ goods_main_id: "g-1", members: SUIT_MEMBERS });
   useAuthStore.setState({ user: null });
@@ -185,6 +186,23 @@ function gateError(missing: { key: string; label: string }[]) {
 }
 
 describe("NegotiationFormModal", () => {
+  it("旧谈款在录入页补充双平台并保存具体账号及本次成交金额", async () => {
+    accountAccess.grouped = true;
+    api.updateNegotiation.mockResolvedValue(row());
+    render(wrap(<NegotiationFormModal target={{editing: row()}} onClose={() => {}} />));
+    await screen.findByText("白色 / S");
+    expect(screen.queryByRole("combobox", {name: "约定发布账号"})).toBeNull();
+    fireEvent.click(await screen.findByRole("button", {name: "补充双平台 / 多账号"}));
+    const accounts = await screen.findByRole("combobox", {name: "约定发布账号"});
+    fireEvent.mouseDown(accounts.closest(".ant-select-selector")!);
+    fireEvent.click(await screen.findByText("小美抖音 · 抖音 · dy-2"));
+    fireEvent.change(screen.getByLabelText("博主服务费"), {target: {value: "200"}});
+    fireEvent.click(button("保存草稿"));
+    await waitFor(() => expect(api.updateNegotiation).toHaveBeenCalledWith("n-1", expect.objectContaining({
+      blogger_id: "b-1", account_ids: ["b-1", "b-2"], quote_amount: "200", platform: "小红书",
+    })));
+  });
+
   it("审批未通过在原单修改重提，显示原驳回原因和固定期限，不创建草稿", async () => {
     const rejected = row({ status: "审核驳回", reviewed_at: "2026-11-16T02:00:00Z", updated_at: "2026-11-17T02:00:00Z", review_opinion: "请调整服务费", reviewer_name: "李主管" });
     api.updateNegotiation.mockResolvedValue(rejected);
@@ -226,7 +244,7 @@ describe("NegotiationFormModal", () => {
   it("切换平台后清空旧博主，不能把原博主按新平台保存", async () => {
     render(wrap(<NegotiationFormModal target={{editing: row()}} onClose={() => {}} />));
     await screen.findByText("白色 / S");
-    fireEvent.mouseDown(screen.getByLabelText("平台").closest(".ant-select-selector")!);
+    fireEvent.mouseDown(screen.getByLabelText("主账号平台").closest(".ant-select-selector")!);
     fireEvent.click(screen.getByText("抖音", {selector: ".ant-select-item-option-content"}));
     fireEvent.click(button("保存草稿"));
     expect(await screen.findByText("请选择博主")).toBeTruthy();
@@ -531,11 +549,11 @@ describe("NegotiationReceiverModal", () => {
     fields: { receiver: { state: "edit" as const } },
   };
 
-  it("主管代录：顶部写谈款 PR；带出建议并说明；二次确认后生成推广单，可去推广管理", async () => {
+  it("主管代录：带出收货建议；颜色尺码未填只提示，二次确认后仍可生成推广单", async () => {
     useAuthStore.setState({
       user: { id: "u-mgr", username: "mgr", display_name: "张主管", email: null, status: "active", roles: ["pr_manager"] },
     });
-    const pending = row({ status: "待补收货地址", ui: receiverUi });
+    const pending = row({ status: "待补收货地址", ui: receiverUi, items: [item({sku_id: null, color: null, size: null})] });
     api.getNegotiation.mockResolvedValue({
       ...pending,
       receiver_suggestion: {
@@ -553,6 +571,7 @@ describe("NegotiationReceiverModal", () => {
     expect(await screen.findByText("谈款 PR：王小美（由你代为确认）")).toBeTruthy();
     expect(await screen.findByText("已带出 推广单 DE2610030A1 · 10-03 的收货信息，请核对")).toBeTruthy();
     expect(screen.getByDisplayValue("张三")).toBeTruthy();
+    expect(screen.getByText("颜色尺码未选，推送仓库前补齐即可")).toBeTruthy();
 
     fireEvent.click(button("确认并生成推广单"));
     expect(await screen.findByText("确认后生成推广单，之后改地址请到推广单上改")).toBeTruthy();

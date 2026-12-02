@@ -379,6 +379,7 @@ class UrgeTaskRepository:
         max_urge_times: int,
         status: str | None = None,
         pr_id: UUID | None = None,
+        owner_pr_id: UUID | None = None,
         blogger_id: UUID | None = None,
         style_id: UUID | None = None,
         over_limit_only: bool = False,
@@ -395,6 +396,9 @@ class UrgeTaskRepository:
         if pr_id is not None:
             clauses.append("t.pr_id = :pr_id")
             params["pr_id"] = pr_id
+        if owner_pr_id is not None:
+            clauses.append("p.pr_id = :owner_pr_id")
+            params["owner_pr_id"] = owner_pr_id
         if blogger_id is not None:
             clauses.append("t.blogger_id = :blogger_id")
             params["blogger_id"] = blogger_id
@@ -538,7 +542,13 @@ class UrgeTaskRepository:
     # ----------------------- 看板 ----------------------- #
 
     async def dashboard_counts(
-        self, *, tenant_id: UUID, today: date, week_start: date, max_urge_times: int
+        self,
+        *,
+        tenant_id: UUID,
+        today: date,
+        week_start: date,
+        max_urge_times: int,
+        owner_pr_id: UUID | None = None,
     ) -> Mapping[str, Any]:
         """一条 SQL 出全部看板数字，避免四次往返。"""
         row = (
@@ -547,7 +557,9 @@ class UrgeTaskRepository:
                     """
                     SELECT
                       (SELECT COUNT(*) FROM urge_record r
+                        JOIN promotion rp ON rp.id = r.promotion_id AND rp.tenant_id = r.tenant_id
                         WHERE r.tenant_id = :tenant_id
+                          AND (CAST(:owner_pr_id AS uuid) IS NULL OR rp.pr_id = CAST(:owner_pr_id AS uuid))
                           AND (r.created_at AT TIME ZONE 'Asia/Shanghai')::date
                               >= :week_start) AS urged_this_week,
                       COUNT(*) FILTER (WHERE t.status = :open) AS pending,
@@ -562,6 +574,7 @@ class UrgeTaskRepository:
                     FROM urge_task t
                     JOIN promotion p ON p.id = t.promotion_id
                     WHERE t.tenant_id = :tenant_id
+                      AND (CAST(:owner_pr_id AS uuid) IS NULL OR p.pr_id = CAST(:owner_pr_id AS uuid))
                     """
                 ),
                 {
@@ -570,6 +583,7 @@ class UrgeTaskRepository:
                     "week_start": week_start,
                     "max_urge_times": max_urge_times,
                     "open": UrgeTaskStatus.OPEN.value,
+                    "owner_pr_id": owner_pr_id,
                 },
             )
         ).mappings()

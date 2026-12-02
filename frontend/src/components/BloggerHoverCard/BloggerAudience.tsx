@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Button, Collapse, Form, Input, Modal, Select, Space, Switch, Table, Tag, Typography, message } from "antd";
+import { Alert, Button, Drawer, Form, Input, Modal, Select, Space, Switch, Table, Tag, Typography, message } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BarChart } from "@/components/Charts/BarChart";
 import { ImportUploadButton } from "@/components/ImportUploadButton";
@@ -30,7 +30,7 @@ export function AudienceDistribution({ item }: { item: AudienceItem }) {
   </>;
 }
 
-export function BloggerAudience({ bloggerId, enabled }: { bloggerId: string; enabled: boolean }) {
+export function BloggerAudience({ bloggerId }: { bloggerId: string; enabled: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const [history, setHistory] = useState(false);
   const [page, setPage] = useState(1);
@@ -38,7 +38,7 @@ export function BloggerAudience({ bloggerId, enabled }: { bloggerId: string; ena
   const [form] = Form.useForm<AudienceInput>();
   const readOnly = useReadOnlySupport();
   const qc = useQueryClient();
-  const query = useQuery({ queryKey: ["blogger-audience", bloggerId, history, page], queryFn: () => listAudience(bloggerId, history, page), enabled: enabled && expanded });
+  const query = useQuery({ queryKey: ["blogger-audience", bloggerId, history, page], queryFn: () => listAudience(bloggerId, history, page), enabled: expanded });
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ["blogger-audience", bloggerId] });
     void qc.invalidateQueries({ queryKey: ["bloggers"] });
@@ -52,7 +52,9 @@ export function BloggerAudience({ bloggerId, enabled }: { bloggerId: string; ena
     catch (error) { message.error(extractErrorMessage(error, "原文件暂时无法打开")); }
   };
   return <>
-    <Collapse size="small" style={{ marginTop: 8 }} onChange={(keys) => setExpanded(keys.length > 0)} items={[{ key: "audience", label: "受众画像与采集记录", children: <>
+    <Button block style={{ marginTop: 8 }} onClick={(event) => { event.stopPropagation(); setExpanded(true); }}>受众画像与采集记录</Button>
+    <Drawer title="受众画像与采集记录" placement="right" width="min(960px, 100vw)" open={expanded} onClose={(event) => { event.stopPropagation(); setExpanded(false); }} destroyOnHidden>
+      <div onClick={(event) => event.stopPropagation()}>
       <Typography.Paragraph type="secondary">各维度独立更新。缺值显示“—”，明确的0保留；完整分布合计允许99%～101%。</Typography.Paragraph>
       <Space wrap style={{ marginBottom: 8 }}>
         <Button size="small" onClick={() => { setHistory(!history); setPage(1); }}>{history ? "查看当前画像" : "查看采集历史"}</Button>
@@ -80,7 +82,8 @@ export function BloggerAudience({ bloggerId, enabled }: { bloggerId: string; ena
             </> : <span>手工补录</span>}
           </Space> },
         ]} expandable={{ expandedRowRender: (item) => <AudienceDistribution item={item} /> }} />}
-    </> }]} />
+      </div>
+    </Drawer>
     <Modal title="补录单个维度画像" open={editing} width={720} onCancel={() => setEditing(false)} onOk={() => form.submit()} confirmLoading={save.isPending}>
       <Typography.Paragraph type="secondary">23.5或23.5%均表示23.5%；0.235表示0.235%。Top5/缺分类选部分。旧日期仅归档，同维度同日期不同内容会报错。</Typography.Paragraph>
       <Form form={form} layout="vertical" initialValues={{ dimension: "age", completeness: "partial", estimated: false, entries: [{}] }} onFinish={(values) => save.mutate(values)}>

@@ -216,10 +216,11 @@ class ImportJobImageNote(BaseModel):
 
 
 class ImportJobNoteItem(BaseModel):
-    """一行的提示与补空明细（只有字段名，不含任何值）。"""
+    """一行的安全失败原因、提示与补空明细；不返回原始数据。"""
 
     row_number: int
     status: str
+    error_detail: str | None = None
     warnings: list[str] = Field(default_factory=list)
     filled: list[ImportJobFilledItem] = Field(default_factory=list)
     image: ImportJobImageNote | None = None

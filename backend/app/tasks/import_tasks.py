@@ -654,6 +654,10 @@ def _parse_xlsx(
             raise LayoutNotFoundError(layout.not_found_message())
         else:
             ws = wb.active
+        # 部分聚水潭导出把范围写成 A1，实际仍有完整表头和数据。
+        # 对该声明改为按 XML 实际内容流式读取；正常表格的范围/空白补齐保持不变。
+        if ws.max_row == 1 and ws.max_column == 1:
+            ws.reset_dimensions()
         if percent_formats:
             from app.modules.importer.adapters.blogger_audience import excel_percent_value
 

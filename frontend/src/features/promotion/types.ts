@@ -136,6 +136,9 @@ export interface Promotion {
   sku_id: string | null;
   goods_main_id: string | null;
   blogger_id: string;
+  blogger_nickname?: string | null;
+  blogger_account?: string | null;
+  blogger_platform?: string | null;
   pr_id: string | null;
   /** 主线号（流程线 6.2）：点一行开时间线抽屉用它。 */
   line_id: string | null;

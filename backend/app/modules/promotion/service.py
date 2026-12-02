@@ -21,6 +21,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -689,10 +690,11 @@ class PromotionService(
     async def replace_items(
         self, promotion_id: UUID, items: list[GoodsItemIn], user: User
     ) -> PromotionResponse:
-        """``PUT /{id}/items``：整组替换颜色尺码明细，不换商品（流程线 7.3）。
+        """``PUT /{id}/items``：补充本单款式/颜色尺码，不换公共商品或审批费用。
 
         顺序：404 → 矩阵 ``goods_items`` 不是「改」→ 403 ``FIELD_PERMISSION_DENIED``（fields=["goods_items"]）
-        → 明细校验（款式集合 = 归属商品的成员、每行有 sku 且属于该款）422。同步 ``promotion.sku_id`` = 主款式那行。
+        → 明细校验（原商品成员及已追加成员不能遗漏，每行有本款 sku）422。
+        仅首次推送前允许追加款式，样品成本只加本次增量。同步 ``promotion.sku_id`` = 主款式那行。
         """
         promotion = await self._writable_promotion(promotion_id, user)
         if promotion is None:
@@ -702,15 +704,27 @@ class PromotionService(
         if cell_level(actor, doc, "field", "goods_items") is not Level.EDIT:
             raise FieldPermissionDenied(fields=["goods_items"], entity="promotion")
 
-        rows = await self._validate_goods_items(
-            goods_main_id=promotion.goods_main_id, style_id=promotion.style_id, items=items
+        current_items = (await self._items_repo.list_by_promotions([promotion.id])).get(
+            promotion.id, []
         )
-        before = [
-            [str(v.style_id), str(v.sku_id)]
-            for v in (await self._items_repo.list_by_promotions([promotion.id])).get(
-                promotion.id, []
-            )
-        ]
+        required_members = await self._members_of(promotion, None, current_items)
+        allow_extra = (
+            promotion.ship_status == ShipStatus.PENDING.value
+            and promotion.ship_pushed_at is None
+            and promotion.publish_status == PublishStatus.UNPUBLISHED.value
+            and promotion.recall_status == RecallStatus.NOT_RECALLED.value
+            and doc.settlement_status is None
+        )
+        rows = await self._validate_goods_items(
+            goods_main_id=promotion.goods_main_id,
+            style_id=promotion.style_id,
+            items=items,
+            required_members=required_members,
+            allow_extra=allow_extra,
+        )
+        added_rows = [(style, sku) for style, sku in rows if style not in required_members]
+        amount_before = self._amount_snapshot(promotion)
+        before = [[str(v.style_id), str(v.sku_id)] for v in current_items]
         items_before = await self._items_display(promotion.id)
         await self._items_repo.replace(
             tenant_id=promotion.tenant_id, promotion_id=promotion.id, rows=rows
@@ -718,10 +732,31 @@ class PromotionService(
         main_sku_id = next((sku for style, sku in rows if style == promotion.style_id), None)
         if main_sku_id is not None:
             promotion.sku_id = main_sku_id
+        if added_rows:
+            if promotion.cooperation_mode == CooperationMode.CONSIGNMENT.value:
+                promotion.cost_snapshot = Decimal("0")
+            else:
+                added_cost = await self._items_repo.sample_cost(added_rows)
+                promotion.cost_snapshot = (
+                    promotion.cost_snapshot + added_cost
+                    if promotion.cost_snapshot is not None and added_cost is not None
+                    else None
+                )
+            self._log_amount_changes(
+                promotion_id=promotion.id,
+                tenant_id=promotion.tenant_id,
+                user_id=user.id,
+                before=amount_before,
+                after=self._amount_snapshot(promotion),
+                payload=PromotionUpdate(),
+            )
         await self._session.flush()
         # 时间线（流程线 6.3）：整组替换写 ship.items_changed，前后一样不写
         await self._append_items_changed(
-            promotion, user, before=items_before, reason="改颜色尺码明细"
+            promotion,
+            user,
+            before=items_before,
+            reason="补充合作款式/颜色尺码" if added_rows else "改颜色尺码明细",
         )
         await self._audit.log(
             action="promotion.items.replace",
@@ -743,14 +778,21 @@ class PromotionService(
 
         actor = await self._flow_actor(user)
         promotion = await PromotionReadAccess(self._session).get(
-            promotion_id, tenant_id=user.tenant_id, perms=actor.perms
+            promotion_id,
+            tenant_id=user.tenant_id,
+            perms=actor.perms,
+            role_codes=actor.field_ctx.role_codes,
         )
         if promotion is None:
             raise PromotionNotFoundError(f"推广 {promotion_id} 不存在")
         return await self._to_response(promotion, user, actor=actor)
 
     async def _list_actor(self, filters: ApiPromotionListFilters, user: User) -> FlowActor:
+        from app.modules.promotion.read_access import only_own_promotions
+
         actor = await self._flow_actor(user)
+        if only_own_promotions(actor.perms, actor.field_ctx.role_codes):
+            filters.pr_id = user.id
         denied = [
             field
             for field in ("receiver_name", "receiver_phone")
@@ -818,6 +860,9 @@ class PromotionService(
         )
         # 商品明细整页一次查（流程线 7.3）
         page_ids = [row.promotion.id for row in rows]
+        blogger_details = await self._repo.blogger_public_details(
+            [row.promotion.blogger_id for row in rows], tenant_id=user.tenant_id
+        )
         from app.modules.promotion.platform_posts import posts_by_promotion
 
         page_posts = await posts_by_promotion(self._session, page_ids, tenant_id=user.tenant_id)
@@ -833,7 +878,11 @@ class PromotionService(
         # goods_members 的款式名：本页全部成员款式一次查
         member_style_ids: set[UUID] = set()
         for r in rows:
-            member_style_ids.update(await self._members_of(r.promotion, members_by_goods))
+            member_style_ids.update(
+                await self._members_of(
+                    r.promotion, members_by_goods, page_items.get(r.promotion.id, [])
+                )
+            )
         style_names = await self._items_repo.style_names(list(member_style_ids))
         user_names = await self._repo.user_names(
             [r.promotion.ship_pushed_by for r in rows if r.promotion.ship_pushed_by is not None]
@@ -868,6 +917,7 @@ class PromotionService(
                 style_names=style_names,
                 metric_settings=metric_settings,
                 freights=freights,
+                blogger_details=blogger_details,
             )
             for row in rows
         ]

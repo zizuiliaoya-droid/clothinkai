@@ -33,6 +33,8 @@ describe("画像卡片", () => {
   it("按需加载、原年龄标签与实际占比、空值和历史范围", async () => {
     mount(); expect(listAudience).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("受众画像与采集记录"));
+    expect(screen.getByRole("dialog")).toHaveTextContent("受众画像与采集记录");
+    expect(document.querySelector(".ant-drawer-right")).toBeInTheDocument();
     await screen.findByText("截图Top5");
     fireEvent.click(screen.getByRole("button", { name: /expand row|展开行/i }));
     expect(await screen.findByText("部分数据")).toBeInTheDocument();

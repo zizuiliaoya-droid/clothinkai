@@ -41,6 +41,7 @@ from app.modules.promotion.freight_schemas import (
     ReturnFreightPaymentResponse,
 )
 from app.modules.promotion.models import Promotion
+from app.modules.promotion.read_access import only_own_promotions, require_promotion_owner
 from app.modules.promotion.repository import PromotionRepository
 from app.modules.promotion.schemas import PromotionUpdate
 from app.modules.promotion.service_parts.base import PromotionServiceBase
@@ -62,6 +63,8 @@ async def lock_freight_context(
     )
     if promotion is None:
         raise PromotionNotFoundError()
+    actor = await PromotionServiceBase(session)._flow_actor(user)
+    require_promotion_owner(promotion, actor)
     freight = await ReturnFreightRepository(session).by_promotion(
         promotion_id, tenant_id=user.tenant_id, for_update=True
     )
@@ -200,6 +203,22 @@ class ReturnFreightService(PromotionServiceBase):
         amount = amount if amount is not None else promotion.return_shipping_fee
         if amount is None or amount <= 0:
             raise FreightValidationError("寄回运费金额必须大于0")
+        # 普通寄拍运费已随结款支付时，不能再生成一张独立召回运费单。
+        from app.modules.finance.models import Settlement, SettlementExtraItem
+
+        included = await self._session.scalar(
+            select(SettlementExtraItem.id)
+            .join(Settlement, Settlement.id == SettlementExtraItem.settlement_id)
+            .where(
+                Settlement.tenant_id == user.tenant_id,
+                Settlement.promotion_id == promotion.id,
+                SettlementExtraItem.tenant_id == user.tenant_id,
+                SettlementExtraItem.item_type == "运费",
+            )
+            .limit(1)
+        )
+        if included is not None:
+            raise FreightStateConflictError("寄回运费已包含在结款单中，请在原结款单处理")
         qr, waybill = await self._ready_images(promotion)
         if (
             await self.freights.by_promotion(
@@ -546,8 +565,12 @@ class ReturnFreightService(PromotionServiceBase):
     async def response(
         self, freight: ReturnFreightPayment, user: User
     ) -> ReturnFreightPaymentResponse:
+        actor = await self._flow_actor(user)
         rows, _ = await self.freights.read_records(
-            tenant_id=user.tenant_id, filters=FreightListFilters(), ids=[freight.id]
+            tenant_id=user.tenant_id,
+            filters=FreightListFilters(),
+            ids=[freight.id],
+            pr_id=user.id if only_own_promotions(actor.perms, actor.field_ctx.role_codes) else None,
         )
         if not rows:
             raise FreightNotFoundError()
@@ -567,9 +590,14 @@ class ReturnFreightService(PromotionServiceBase):
     async def page(
         self, filters: FreightListFilters, *, page: int, page_size: int, user: User
     ) -> ReturnFreightPaymentPage:
-        ensure_scope(await self._flow_actor(user), "finance.settlement", "read")
+        actor = await self._flow_actor(user)
+        ensure_scope(actor, "finance.settlement", "read")
         rows, total = await self.freights.read_records(
-            tenant_id=user.tenant_id, filters=filters, page=page, page_size=page_size
+            tenant_id=user.tenant_id,
+            filters=filters,
+            page=page,
+            page_size=page_size,
+            pr_id=user.id if only_own_promotions(actor.perms, actor.field_ctx.role_codes) else None,
         )
         return ReturnFreightPaymentPage(
             items=await self.responses(rows, user), total=total, page=page, page_size=page_size

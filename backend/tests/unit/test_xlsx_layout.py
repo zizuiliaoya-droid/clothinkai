@@ -7,7 +7,9 @@
 from __future__ import annotations
 
 import io
+import re
 from typing import Any
+from zipfile import ZipFile
 
 import pytest
 from openpyxl import Workbook, load_workbook
@@ -143,6 +145,58 @@ class TestNoLayoutUnchanged:
             == _parse_rows(raw, "x.csv")
             == [(1, {"抖音博主": "测试博主甲", "博主ID": "T00001"})]
         )
+
+
+def _with_a1_dimension(raw: bytes) -> bytes:
+    """模拟聚水潭导出：声明 A1，但 sheetData 中实际有多列、多行。"""
+    output = io.BytesIO()
+    with ZipFile(io.BytesIO(raw)) as source, ZipFile(output, "w") as target:
+        for entry in source.infolist():
+            content = source.read(entry.filename)
+            if entry.filename == "xl/worksheets/sheet1.xml":
+                content = re.sub(rb'<dimension ref="[^"]+"', b'<dimension ref="A1"', content)
+            target.writestr(entry, content)
+    return output.getvalue()
+
+
+class TestIncorrectExportDimensions:
+    def test_product_export_reads_all_six_skus(self) -> None:
+        from app.modules.importer.adapters.style_sku import StyleSkuImportAdapter
+
+        data = [["品牌", "款式编码", "商品编码", "商品名称", "颜色及规格", "成本价"]]
+        for style in ("TEST-A", "TEST-B"):
+            data.extend(
+                [
+                    [None, style, f"{style}-{size}", "测试款", f"白色;{size}", 30]
+                    for size in ("L", "M", "S")
+                ]
+            )
+        raw = _with_a1_dimension(_book({"Sheet1": data}))
+        rows = _parse_rows(raw, "商品资料.xlsx")
+        assert [number for number, _ in rows] == [1, 2, 3, 4, 5, 6]
+        assert [row["商品编码"] for _, row in rows] == [
+            "TEST-A-L",
+            "TEST-A-M",
+            "TEST-A-S",
+            "TEST-B-L",
+            "TEST-B-M",
+            "TEST-B-S",
+        ]
+        adapter = StyleSkuImportAdapter()
+        assert all(not adapter.validate(adapter.parse_row(row, None)) for _, row in rows)
+
+    def test_percent_formats_also_read_beyond_a1(self) -> None:
+        book = Workbook()
+        sheet = book.active
+        sheet.append(["标签", "占比"])
+        sheet.append(["测试", 0.235])
+        sheet["B2"].number_format = "0.0%"
+        output = io.BytesIO()
+        book.save(output)
+        raw = _with_a1_dimension(output.getvalue())
+        assert _parse_rows(raw, "画像.xlsx", percent_formats=True) == [
+            (1, {"标签": "测试", "占比": "23.500%"})
+        ]
 
 
 class TestDouyinLayout:

@@ -416,6 +416,26 @@ export function BloggerListPage() {
           >
             <Input placeholder="博主昵称" />
           </Form.Item>
+          <Form.Item
+            name="homepage_url"
+            label="主页链接"
+            extra="从博主主页的“分享 → 复制链接”获取，可直接粘贴分享文案"
+            rules={[
+              {
+                validator: (_, value: string | undefined) => !value?.trim() || safeHomepageUrl(value)
+                  ? Promise.resolve() : Promise.reject(new Error("请填写 http/https 主页网址，不是账号或昵称")),
+              },
+            ]}
+          >
+            <Input placeholder="https://…（可粘贴分享文案）" maxLength={1024} onPaste={(event) => {
+              const url = extractHomepageUrl(event.clipboardData.getData("text"));
+              if (url) {
+                event.preventDefault();
+                form.setFieldValue("homepage_url", url);
+                message.success("已识别链接");
+              }
+            }} />
+          </Form.Item>
           <Space size="large">
             <Form.Item name="level" label="等级">
               <Select
@@ -461,26 +481,6 @@ export function BloggerListPage() {
               <Input placeholder={editing?.contact_permissions?.wechat?.write === false ? "需认领及字段权限" : "微信号（可选）"} disabled={editing?.contact_permissions?.wechat?.write === false} style={{ width: 180 }} />
             </Form.Item>
           </Space>
-          <Form.Item
-            name="homepage_url"
-            label="主页链接"
-            extra="从博主主页的“分享 → 复制链接”获取，可直接粘贴分享文案"
-            rules={[
-              {
-                validator: (_, value: string | undefined) => !value?.trim() || safeHomepageUrl(value)
-                  ? Promise.resolve() : Promise.reject(new Error("请填写 http/https 主页网址，不是账号或昵称")),
-              },
-            ]}
-          >
-            <Input placeholder="https://…（可粘贴分享文案）" maxLength={1024} onPaste={(event) => {
-              const url = extractHomepageUrl(event.clipboardData.getData("text"));
-              if (url) {
-                event.preventDefault();
-                form.setFieldValue("homepage_url", url);
-                message.success("已识别链接");
-              }
-            }} />
-          </Form.Item>
           <Form.Item
             name="category_tags"
             label="类目标签"

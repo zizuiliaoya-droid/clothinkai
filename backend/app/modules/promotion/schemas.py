@@ -368,6 +368,8 @@ class PromotionReturnWaybillRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     return_waybill: str = Field(min_length=1, max_length=128)
+    return_shipping_fee: _FeeField | None = None
+    return_shipping_payer: Literal["博主垫付", "到付"] | None = None
 
 
 class PromotionUpdateLikeRequest(BaseModel):
@@ -580,6 +582,9 @@ class PromotionResponse(BaseModel):
     sku_id: UUID | None = None
     goods_main_id: UUID | None = None
     blogger_id: UUID
+    blogger_nickname: str | None = None
+    blogger_account: str | None = None
+    blogger_platform: str | None = None
     pr_id: UUID | None = None
     line_id: UUID | None = None
     comment_state: CommentState | None = None

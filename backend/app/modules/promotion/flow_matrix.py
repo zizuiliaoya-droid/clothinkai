@@ -125,15 +125,37 @@ def _returned_ok(doc: Any) -> bool:
     return bool(doc.recall_status == RecallStatus.RECALLED_SUCCESS.value and doc.has_recall_waybill)
 
 
+def settlement_return_freight(doc: Any) -> Decimal:
+    """博主垫付的普通寄拍运费随结款支付；独立召回运费不重复结算。"""
+    if (
+        doc.cooperation_mode == "寄拍"
+        and doc.return_shipping_payer == "博主垫付"
+        and doc.freight_status is None
+    ):
+        return doc.return_shipping_fee or Decimal(0)
+    return Decimal(0)
+
+
 def _review_qr_ok(doc: Any) -> bool:
-    """R2 ⑤：应付（审核时 = 服务费）> 0 才要收款码。"""
-    return (doc.quote_amount or Decimal(0)) <= 0 or doc.has_payment_qr
+    return (doc.quote_amount or Decimal(0)) + settlement_return_freight(
+        doc
+    ) <= 0 or doc.has_payment_qr
+
+
+def _review_freight_ok(doc: Any) -> bool:
+    return doc.cooperation_mode != "寄拍" or (
+        doc.return_shipping_fee is not None
+        and (doc.return_shipping_fee == 0 or doc.return_shipping_payer in ("博主垫付", "到付"))
+    )
 
 
 # 推广审核 ★¹⁵：一个动作里有通过和驳回，缺项只卡通过（D11：require(gates=False)，通过再 ensure_gates），
 # 所以按钮不禁用（in_dialog），弹窗里按 missing 禁用「通过」
 REVIEW_GATES: tuple[Gate, ...] = (
     Gate("return_waybill", "寄回单号", in_dialog=True, present=_returned_ok),
+    Gate(
+        "return_shipping_fee", "寄回运费（无运费填0）", in_dialog=True, present=_review_freight_ok
+    ),
     Gate("payment_qr", "收款码", in_dialog=True, present=_review_qr_ok),
 )
 # 结款重提 ★¹⁷：有收款码（重提弹窗里补传）；说明必填由请求体校验
@@ -182,13 +204,14 @@ _fill(_receiver, "B", _RECEIVER_B)
 _fill(_receiver, "CDEF", _history_by_a(_RECEIVER_A, _RECEIVER_LATER))
 _fill(_receiver, "GH", _RECEIVER_LATER)
 
-# 颜色尺码明细：A 读/改★/改/隐/读/隐；B ~ D 读/读/改/隐/读/读；E ~ H 读/读/改/读/读/读
+# 颜色尺码明细：A 本人PR可补充（归属在service校验），推送权不变；历史单沿用主管改。
+# B ~ D 读/读/改/隐/读/读；E ~ H 读/读/改/读/读/读。
 _ITEMS_A = Cell(edit=(_PUSH,), read=(_READ,))
 _ITEMS_LATER = Cell(edit=(_STAR,), read=(_READ_OR_WAREHOUSE,))
 _ITEMS_SETTLING = Cell(edit=(_STAR,), read=(_READ_OR_WAREHOUSE_OR_FINANCE,))
 
 _goods_items: dict[str, Cell | tuple[Cell, ...]] = {}
-_fill(_goods_items, "A", _ITEMS_A)
+_fill(_goods_items, "A", Cell(edit=(AnyOf(_WRITE, _PUSH),), read=(_READ,)))
 _fill(_goods_items, "B", _ITEMS_LATER)
 _fill(_goods_items, "CD", _history_by_a(_ITEMS_A, _ITEMS_LATER))
 _fill(_goods_items, "EF", _history_by_a(_ITEMS_A, _ITEMS_SETTLING))

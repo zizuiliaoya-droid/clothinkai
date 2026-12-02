@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import AuditService
 from app.core.exceptions import PermissionDeniedError, ResourceNotFoundError, ValidationError
+from app.core.security.field_permissions import can_write_field
 from app.modules.auth.models import Tenant, User
 from app.modules.auth.repository import RoleRepository
 from app.modules.blogger.claim_access import BloggerAccessContext, load_blogger_access
@@ -112,10 +113,13 @@ class BloggerClaimService:
 
     async def self_claim(
         self, blogger_id: UUID, wechat: str, work_id: UUID, user: User
-    ) -> Literal["claimed", "already_claimed", "not_verified"]:
+    ) -> Literal["claimed", "already_claimed"]:
         ctx = await self.access(user)
         if not ctx.can_self_claim:
             raise PermissionDeniedError("没有本人认领权限")
+        wechat = wechat.strip()
+        if not wechat:
+            raise ValidationError("请填写博主微信", code="BLOGGER_CLAIM_WECHAT_REQUIRED")
         blogger = await self.blogger(blogger_id, user, lock=True)
         existing = await self.session.scalar(
             select(BloggerClaim.id).where(
@@ -127,9 +131,20 @@ class BloggerClaimService:
         if existing:
             return "already_claimed"
         await self.validate_work_wechat(work_id, user)
-        if not (blogger.wechat or "").strip() or (blogger.wechat or "").strip() != wechat.strip():
-            return "not_verified"
-        created = await self.add(blogger_id, user.id, user, work_id, "wechat_match")
+        created = await self.add(blogger_id, user.id, user, work_id, "self_claim")
+        if (
+            created
+            and not (blogger.wechat or "").strip()
+            and can_write_field("blogger", "wechat", ctx.field_ctx)
+        ):
+            blogger.wechat = wechat
+            await self.audit.log(
+                action="blogger.update",
+                resource="blogger",
+                resource_id=blogger_id,
+                after={"wechat_changed": True},
+                user_id=user.id,
+            )
         return "claimed" if created else "already_claimed"
 
     async def auto_claim_new(

@@ -231,6 +231,28 @@ function drawer(): HTMLElement {
 }
 
 describe("PromotionListPage 主线抽屉", () => {
+  it.each(["18.00", null])("寄回信息展示单号、付款方式和可见金额：%s", async (fee) => {
+    const entry = promotion({ return_waybill: "RETURN-1202", return_shipping_fee: fee, return_shipping_payer: "博主垫付" });
+    renderPage([entry], { ...entry, ui: { fields: { return_waybill: { state: "read" } } } });
+    fireEvent.click((await screen.findAllByText("B1102"))[0]);
+    await waitFor(() => expect(drawer()).toBeTruthy());
+    const info = within(await within(drawer()).findByRole("region", { name: "寄回信息" }));
+    expect(info.getByText("RETURN-1202")).toBeTruthy();
+    expect(info.getByText("博主垫付")).toBeTruthy();
+    expect(info.queryByText("¥18.00") !== null).toBe(fee !== null);
+  });
+
+  it("推广列表和详情显示合作博主昵称及平台账号", async () => {
+    const entry = promotion({blogger_nickname: "合作博主甲", blogger_account: "creator-1202", blogger_platform: "小红书"});
+    renderPage([entry], {...entry, ui: {...DETAIL_UI, fields: {...DETAIL_UI.fields, cooperation: {state: "read"}}}});
+    expect(await screen.findByText("合作博主甲")).toBeTruthy();
+    expect(screen.getByText("小红书 · creator-1202")).toBeTruthy();
+    fireEvent.click(screen.getByText("B1102"));
+    await waitFor(() => expect(drawer()).toBeTruthy());
+    expect(await within(drawer()).findByText("合作博主甲")).toBeTruthy();
+    expect(within(drawer()).getByText("小红书 · creator-1202")).toBeTruthy();
+  });
+
   it("id 落点独立取详情，目标不在列表页也打开", async () => {
     const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
     renderPage([], promotion({ id, ui: DETAIL_UI }), PAGE_UI_AMOUNT, `/promotions?id=${id}`);
@@ -469,7 +491,7 @@ describe("PR10 阶段与按钮收尾", () => {
     const row = promotion({ ui: { actions: { publish: { state: "enabled" }, deactivate: { state: "disabled", reason: "寄回运费尚未结清" } }, edits: ["other_info", "return_waybill"] } });
     renderPage([row], row, PAGE_UI_NONE);
     const labels = await openMenu();
-    expect(labels).toEqual(["标记发布", "停用（寄回运费尚未结清）", "填寄回单号", "其他信息"]);
+    expect(labels).toEqual(["标记发布", "停用（寄回运费尚未结清）", "填寄回信息", "其他信息"]);
     expect(screen.getByRole("menuitem", { name: "停用（寄回运费尚未结清）" }).getAttribute("aria-disabled")).toBe("true");
   });
 

@@ -30,6 +30,7 @@ from app.modules.urge.exceptions import (
     UrgeCompleteScreenshotRequiredError,
     UrgeScreenshotInvalidError,
     UrgeTaskClosedError,
+    UrgeTaskNotFoundError,
 )
 from app.modules.urge.service import UrgeService
 from tests.flow_event_helpers import assert_payload_registered, events_of
@@ -279,6 +280,7 @@ class TestComplete:
 
 @pytest.mark.usefixtures("tenant_ctx")
 class TestReopen:
+    @pytest.mark.parametrize("who", ["pr", "pr_manager"])
     async def test_manual_urge_reopens_completed(
         self,
         session: AsyncSession,
@@ -286,6 +288,7 @@ class TestReopen:
         product_factory: Any,
         blogger_factory: Any,
         promotion_factory: Any,
+        who: str,
     ) -> None:
         """U2：已完成的被手动催 → 重开、计次、三件套与外键清空；旧截图仍在事件里；reopened → sent。"""
         task_id, pid, line_id = await _open_task(
@@ -296,7 +299,14 @@ class TestReopen:
         old_shot = (await _task_row(session, task_id))["close_attachment_id"]
         before = len(await events_of(session, line_id=line_id))
 
-        detail = await svc.urge_once(pid, flow_users.pr2, note="博主删帖了，再催")
+        closed = await _task_row(session, task_id)
+        with pytest.raises(UrgeTaskNotFoundError):
+            await svc.urge_once(pid, flow_users.pr2, note="非负责人不能重开")
+        assert await _task_row(session, task_id) == closed
+        assert len(await events_of(session, line_id=line_id)) == before
+
+        actor = getattr(flow_users, who)
+        detail = await svc.urge_once(pid, actor, note="博主删帖了，再催")
 
         assert (detail.status, detail.urge_count) == ("进行中", 2)
         assert (detail.closed_at, detail.close_reason, detail.close_screenshot_url) == (
@@ -315,7 +325,7 @@ class TestReopen:
         new = (await events_of(session, line_id=line_id))[before:]
         assert [e.event_type for e in new] == [_T.URGE_REOPENED.value, _T.URGE_SENT.value]
         reopened, sent = new
-        assert reopened.actor_id == flow_users.pr2.id and reopened.promotion_id == pid
+        assert reopened.actor_id == actor.id and reopened.promotion_id == pid
         assert reopened.payload == {"urge_task_id": str(task_id), "trigger": "手动"}
         assert sent.payload["urge_count"] == 2 and sent.note == "博主删帖了，再催"
         for e in new:

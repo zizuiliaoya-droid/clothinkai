@@ -46,6 +46,8 @@ describe("作品卡片", () => {
     expect(listWorks).not.toHaveBeenCalled();
     expect(await screen.findByText("打开主页")).toHaveAttribute("href", "https://example.com/home");
     fireEvent.click(screen.getByText("作品与采集记录"));
+    expect(screen.getByRole("dialog")).toHaveTextContent("作品与采集记录");
+    expect(document.querySelector(".ant-drawer-right")).toBeInTheDocument();
     expect(await screen.findByText("作品一")).toBeInTheDocument();
     expect(screen.getAllByText("—").length).toBeGreaterThan(4);
     expect(screen.queryByText("爆款")).toBeNull();
