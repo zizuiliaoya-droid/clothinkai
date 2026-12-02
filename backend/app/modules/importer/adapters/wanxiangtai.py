@@ -58,10 +58,18 @@ def _to_decimal(raw: Any) -> Decimal | str | None:
 
 
 def _to_date(raw: Any) -> date | str | None:
+    if isinstance(raw, datetime):
+        return raw.date()
+    if isinstance(raw, date):
+        return raw
     if raw is None or str(raw).strip() == "":
         return None
     s = str(raw).strip()
-    for fmt in ("%Y-%m-%d", "%Y/%m/%d"):
+    # 万相台单日导出也会写成“20261201至20261201”；跨日合计不能当成某一天。
+    parts = [part.strip() for part in s.split("至")]
+    if len(parts) == 2 and parts[0] == parts[1]:
+        s = parts[0]
+    for fmt in ("%Y-%m-%d", "%Y/%m/%d", "%Y%m%d", "%Y-%m-%d %H:%M:%S"):
         try:
             return datetime.strptime(s, fmt).date()
         except ValueError:
@@ -111,7 +119,12 @@ class WanxiangtaiImportAdapter:
         if not parsed.get("platform_id"):
             errs.append("商品ID不能为空")
         if not isinstance(parsed.get("date"), date):
-            errs.append("日期格式非法")
+            if "至" in str(parsed.get("date") or ""):
+                errs.append(
+                    "日期为多天汇总区间，请在万相台选择按日明细导出；两天及以上的合计不能导入单日日报"
+                )
+            else:
+                errs.append("日期格式非法，请填写单日日期，例如 2026-12-01 或 20261201")
         return errs
 
     async def upsert(

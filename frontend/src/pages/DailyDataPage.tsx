@@ -192,6 +192,7 @@ export function DailyDataPage<
             label={importLabel ?? "导入 Excel"}
             invalidateKeys={[[queryKey]]}
             templateColumns={importColumns}
+            columnsNote={importSource === "wanxiangtai" ? "请按日明细导出；多天汇总数据不能直接计入单日日报。" : undefined}
             onUploaded={setImportBatchId}
             onExistingBatch={setImportBatchId}
           />

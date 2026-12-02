@@ -256,6 +256,10 @@ export function ImportResultModal({ open, batchId, onClose, onComplete }: Import
               message={`有 ${batch.failed} 行失败，原因见下方；也可到「导入记录」页下载失败明细`}
             />
           )}
+          {batch.failed > 0 && batch.source === "wanxiangtai" && (
+            <Alert type="info" showIcon message="万相台文件请按日明细导出"
+              description="日期为多天汇总区间（例如 20261130至20261201）的合计不能导入单日日报；请重新导出按日明细后上传。" />
+          )}
           <Typography.Text strong>失败原因、提示、补空与主图明细</Typography.Text>
           <Table
             rowKey="row_number"
