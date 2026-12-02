@@ -5,7 +5,7 @@
   伪图（mime 写 png、内容是文本）→ 422 ``LINE_COMMENT_IMAGE_INVALID``（注入 C_IMG：不验魔数）
 - 看不到这条线 → 404；看得到但两种 write 都不持（运营、财务）→ 403（注入 C_OPS）
 - 挂哪一边：线上已有推广单只挂 ``promotion_id``，还没有只挂 ``negotiation_id``（注入 C_TARGET：总挂 negotiation_id）——
-  PR 乙给 PR 甲谈款生成的推广单留言，PR 乙读得到；未定稿谈款的留言只挂谈款
+  PR 乙仅在推广转交给自己后可留言；未定稿谈款的留言只挂谈款
 - 贴图：私有桶、用途 ``line_comment_image``、``ready``；事件写失败整单回滚并删掉已传的对象
 - 返回新写的那条事件（6.5 的事件形状），之后按 ``line_id`` 读得到
 """
@@ -320,7 +320,15 @@ class TestCommentAccess:
     async def test_pr2_on_pr1_promotion_attaches_promotion_only(
         self, session: AsyncSession, flow_users: Any, line: _Line, s3: _FakeS3
     ) -> None:
-        """PR 乙看不到 PR 甲的谈款，但能给生成的推广单留言：只挂 promotion_id，PR 乙读得到。"""
+        """非负责人不可留言；推广转给乙后留言只挂 promotion_id，不能回填甲的谈款段。"""
+        from app.modules.promotion.models import Promotion
+
+        resp = await _post(session, flow_users.pr2, line.line_id, text="我来跟进发布")
+        assert (resp.status_code, resp.json()["code"]) == (404, "LINE_NOT_FOUND"), resp.text
+        assert await _comments(session, line.line_id) == []
+        promotion = await session.get(Promotion, line.promotion_id)
+        promotion.pr_id = flow_users.pr2.id
+        await session.commit()
         resp = await _post(session, flow_users.pr2, line.line_id, text="我来跟进发布")
         assert resp.status_code == 201, resp.text
         rows = await _comments(session, line.line_id)

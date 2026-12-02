@@ -30,8 +30,11 @@ from app.core.attachment import AttachmentService, attachment_service, check_ima
 from app.core.audit import AuditService
 from app.core.security.permissions import EffectivePermissions
 from app.modules.auth.models import User
+from app.modules.auth.repository import RoleRepository
 from app.modules.auth.service import AuthService
 from app.modules.flow.line_events import LineEventRepository, LineEventType
+from app.modules.promotion.read_access import only_own_promotions
+from app.modules.promotion.repository import PromotionRepository
 from app.modules.promotion.urge_calculator import UrgeThresholds, get_today
 from app.modules.urge.enums import UrgeCloseReason, UrgeTaskStatus, UrgeTriggerType
 from app.modules.urge.exceptions import (
@@ -109,6 +112,21 @@ class UrgeService:
         self._audit = AuditService(session)
         self._attachments = attachments or attachment_service
         self._events = LineEventRepository(session)
+
+    async def _promotion_owner_scope(self, user: User) -> UUID | None:
+        perms = await AuthService(self._session).load_effective_permissions(user.id)
+        roles = frozenset(await RoleRepository(self._session).list_codes_for_user(user.id))
+        return user.id if only_own_promotions(perms, roles) else None
+
+    async def _require_promotion_scope(self, promotion_id: UUID, user: User) -> None:
+        owner_id = await self._promotion_owner_scope(user)
+        if owner_id is None:
+            return
+        promotion = await PromotionRepository(self._session).get_by_id(
+            promotion_id, include_inactive=True
+        )
+        if promotion is None or promotion.pr_id != owner_id:
+            raise UrgeTaskNotFoundError()
 
     # ------------------------------------------------------------------ #
     # 配置
@@ -192,6 +210,7 @@ class UrgeService:
             max_urge_times=cfg["max_urge_times"],
             status=filters.status.value if filters.status else None,
             pr_id=filters.pr_id,
+            owner_pr_id=await self._promotion_owner_scope(user),
             blogger_id=filters.blogger_id,
             style_id=filters.style_id,
             over_limit_only=filters.over_limit_only,
@@ -211,6 +230,7 @@ class UrgeService:
         row = await self._tasks.get_detail(task_id, today=get_today())
         if row is None:
             raise UrgeTaskNotFoundError(f"催发任务 {task_id} 不存在")
+        await self._require_promotion_scope(row["promotion_id"], user)
         perms = await AuthService(self._session).load_effective_permissions(user.id)
         base = self._row_to_task(row, max_urge_times=cfg["max_urge_times"], perms=perms)
         records = await self._records.list_by_task(tenant_id=user.tenant_id, task_id=task_id)
@@ -229,6 +249,7 @@ class UrgeService:
         self, promotion_id: UUID, user: User
     ) -> builtins.list[UrgeRecordResponse]:
         """推广单详情页用：直接按单据取催发时间线，不必先查任务。"""
+        await self._require_promotion_scope(promotion_id, user)
         task = await self._tasks.get_by_promotion(
             tenant_id=user.tenant_id, promotion_id=promotion_id
         )
@@ -364,6 +385,9 @@ class UrgeService:
         candidates = await self._tasks.find_promotions_for_style(
             tenant_id=user.tenant_id, style_id=style_id
         )
+        owner_id = await self._promotion_owner_scope(user)
+        if owner_id is not None:
+            candidates = [row for row in candidates if row["pr_id"] == owner_id]
         if not candidates:
             raise UrgeBatchEmptyError(
                 "该款式下没有可催发的推广单（都已发布或已取消）",
@@ -446,6 +470,7 @@ class UrgeService:
         task = await self._tasks.get_by_id(task_id)
         if task is None:
             raise UrgeTaskNotFoundError(f"催发任务 {task_id} 不存在")
+        await self._require_promotion_scope(task.promotion_id, user)
 
         closed = await self._tasks.close_task(
             task_id=task_id,
@@ -509,6 +534,7 @@ class UrgeService:
         row = await self._tasks.get_detail(task_id, today=get_today())
         if row is None:
             raise UrgeTaskNotFoundError(f"催发任务 {task_id} 不存在")
+        await self._require_promotion_scope(row["promotion_id"], user)
         if row["status"] != UrgeTaskStatus.OPEN.value:
             raise UrgeTaskClosedError(
                 "催发任务已关闭，不能再标记完成",
@@ -698,6 +724,7 @@ class UrgeService:
             today=today,
             week_start=ws,
             max_urge_times=cfg["max_urge_times"],
+            owner_pr_id=await self._promotion_owner_scope(user),
         )
         return UrgeDashboardResponse(
             urged_this_week=int(counts["urged_this_week"] or 0),
@@ -793,6 +820,7 @@ class UrgeService:
         promo = row.first()
         if promo is None:
             raise UrgeTaskNotFoundError(f"推广 {promotion_id} 不存在")
+        await self._require_promotion_scope(promotion_id, user)
         if not promo["is_active"] or promo["publish_status"] not in _URGEABLE_PUBLISH_STATUS:
             raise UrgeNotApplicableError(
                 "只有未发布 / 异常状态的推广单可以催发",

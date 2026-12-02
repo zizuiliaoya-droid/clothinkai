@@ -14,6 +14,15 @@ from app.modules.promotion.service_parts.base import PromotionServiceBase
 pytestmark = [pytest.mark.unit, pytest.mark.asyncio]
 
 
+def _owner_actor(user_id, *, star=False):
+    return SimpleNamespace(
+        user_id=user_id,
+        is_star=star,
+        perms=SimpleNamespace(has=lambda scope, action: star),
+        field_ctx=SimpleNamespace(role_codes=frozenset({"admin" if star else "pr"})),
+    )
+
+
 @pytest.mark.parametrize(
     "state,star,include_inactive,expected",
     [
@@ -29,11 +38,13 @@ pytestmark = [pytest.mark.unit, pytest.mark.asyncio]
 async def test_writable_gate_distinguishes_deactivation_race_from_initial_state(
     state, star, include_inactive, expected
 ) -> None:
+    user = SimpleNamespace(id=uuid4(), tenant_id=uuid4())
     promotion = (
         None
         if state == "missing"
         else Promotion(
             id=uuid4(),
+            pr_id=user.id,
             is_active=state != "initially_inactive",
             completed_at=datetime.now(UTC) if state == "completed" else None,
         )
@@ -51,8 +62,7 @@ async def test_writable_gate_distinguishes_deactivation_race_from_initial_state(
     service._repo = SimpleNamespace(
         get_by_id=AsyncMock(return_value=promotion), get_for_write=AsyncMock(side_effect=locked)
     )
-    service._flow_actor = AsyncMock(return_value=SimpleNamespace(is_star=star))
-    user = SimpleNamespace(tenant_id=uuid4())
+    service._flow_actor = AsyncMock(return_value=_owner_actor(user.id, star=star))
     if expected:
         with pytest.raises(AppException) as error:
             await service._writable_promotion(uuid4(), user, include_inactive=include_inactive)
@@ -74,7 +84,8 @@ async def test_shipping_gate_reports_only_lock_wait_state_changes_as_conflict(
         "publish_status": ("未发布", "已取消"),
         "recall_status": ("未召回", "召回中"),
     }[field]
-    promotion = Promotion(id=uuid4(), is_active=True, completed_at=None)
+    user = SimpleNamespace(id=uuid4(), tenant_id=uuid4())
+    promotion = Promotion(id=uuid4(), pr_id=user.id, is_active=True, completed_at=None)
     setattr(promotion, field, before if changed_during_wait else after)
     service = PromotionServiceBase.__new__(PromotionServiceBase)
 
@@ -85,17 +96,13 @@ async def test_shipping_gate_reports_only_lock_wait_state_changes_as_conflict(
     service._repo = SimpleNamespace(
         get_by_id=AsyncMock(return_value=promotion), get_for_write=AsyncMock(side_effect=locked)
     )
+    service._flow_actor = AsyncMock(return_value=_owner_actor(user.id))
     if changed_during_wait:
         with pytest.raises(AppException) as error:
-            await service._writable_promotion(
-                uuid4(), SimpleNamespace(tenant_id=uuid4()), conflict_fields=(field,)
-            )
+            await service._writable_promotion(uuid4(), user, conflict_fields=(field,))
         assert (error.value.status_code, error.value.code) == (409, "PROMOTION_STATE_CONFLICT")
     else:
         # 请求开始时就已是新状态，交回既有状态机决定422，不能误称并发409。
         assert (
-            await service._writable_promotion(
-                uuid4(), SimpleNamespace(tenant_id=uuid4()), conflict_fields=(field,)
-            )
-            is promotion
+            await service._writable_promotion(uuid4(), user, conflict_fields=(field,)) is promotion
         )

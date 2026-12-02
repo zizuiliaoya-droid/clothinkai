@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.metrics import promotion_sequence_lock_duration_seconds
 from app.modules.auth.models import User
+from app.modules.blogger.models import Blogger
 from app.modules.flow.engagement import (
     COMMENT_STATE_SQL,
     engagement_joins,
@@ -457,6 +458,19 @@ class PromotionRepository:
             .order_by(Negotiation.promotion_id, Negotiation.created_at.desc(), Negotiation.id)
         )
         return {row[0]: row[1] for row in (await self._session.execute(stmt)).all() if row[0]}
+
+    async def blogger_public_details(
+        self, blogger_ids: Sequence[UUID], *, tenant_id: UUID
+    ) -> dict[UUID, tuple[str, str, str]]:
+        """列表整页一次读取博主公开身份，不返回微信或手机。"""
+        if not blogger_ids:
+            return {}
+        rows = await self._session.execute(
+            select(Blogger.id, Blogger.nickname, Blogger.xiaohongshu_id, Blogger.platform).where(
+                Blogger.tenant_id == tenant_id, Blogger.id.in_(set(blogger_ids))
+            )
+        )
+        return {row.id: (row.nickname, row.xiaohongshu_id, row.platform) for row in rows}
 
     async def user_names(self, user_ids: Sequence[UUID]) -> dict[UUID, str]:
         """用户 → 显示名（``display_name``，没填回落 ``username``）。推送人这类「谁做的」列整页一次查。"""
@@ -1356,6 +1370,31 @@ class PromotionItemRepository:
 
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
+
+    async def sample_cost(self, rows: Sequence[tuple[UUID, UUID]]) -> Decimal | None:
+        """本次新增款式各计一件；按非套装主商品成本，缺失回落SKU成本。"""
+        style_ids = [style_id for style_id, _ in rows]
+        stmt = (
+            select(GoodsStyleItem.style_id, GoodsStyleItem.single_goods_cost)
+            .join(GoodsMain, GoodsMain.id == GoodsStyleItem.goods_main_id)
+            .where(
+                GoodsStyleItem.style_id.in_(style_ids),
+                GoodsStyleItem.is_active.is_(True),
+                GoodsMain.is_deleted.is_(False),
+            )
+            .order_by(GoodsMain.is_suit, GoodsMain.goods_code)
+        )
+        costs: dict[UUID, Decimal | None] = {}
+        for style_id, cost in (await self._session.execute(stmt)).all():
+            costs.setdefault(style_id, cost)
+        skus = await self.skus_by_ids([sku_id for _, sku_id in rows])
+        values = [
+            costs.get(style_id) if costs.get(style_id) is not None else skus[sku_id].cost_price
+            for style_id, sku_id in rows
+        ]
+        if any(value is None for value in values):
+            return None
+        return sum((value for value in values if value is not None), Decimal("0"))
 
     async def list_by_promotions(
         self, promotion_ids: Sequence[UUID]

@@ -1,8 +1,9 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Form, Modal, Typography, message, theme } from "antd";
 import { useMutation } from "@tanstack/react-query";
 import { putItems } from "@/features/promotion/api";
-import type { GoodsItemIn, Promotion } from "@/features/promotion/types";
+import type { GoodsItemIn, GoodsMember, Promotion } from "@/features/promotion/types";
+import { StyleSelect } from "@/components/RemoteSelect/StyleSelect";
 import { GoodsItemsFields } from "./GoodsItemsFields";
 import { itemsChanged, itemsInitial, itemsPayload, legacyPreselectStyle, membersOf, type ItemValues } from "./goodsItemsForm";
 import { useFlowFeedback } from "./useFlowFeedback";
@@ -13,24 +14,30 @@ type Props = {
   onClose: () => void;
 };
 
-/** 改颜色尺码（流程线 8.4）：只改颜色尺码、不换商品；整组替换（PUT /{id}/items）。 */
+/** 发货前补充合作款式/颜色尺码；追加不改变原审批商品、服务费或发布账号。 */
 export function ItemsModal({ target, onClose }: Props) {
   const { token } = theme.useToken();
   const [form] = Form.useForm<{ items: ItemValues }>();
   const { refresh, handleError } = useFlowFeedback();
-  const members = useMemo(() => (target ? membersOf(target) : []), [target]);
+  const baseMembers = useMemo(() => (target ? membersOf(target) : []), [target]);
+  const [added, setAdded] = useState<GoodsMember[]>([]);
+  const members = useMemo(() => [...baseMembers, ...added], [baseMembers, added]);
+  const canAppend = target?.ship_status === "待发货" && !target.ship_pushed_at
+    && target.publish_status === "未发布" && target.recall_status === "未召回"
+    && !target.existing_settlement_status;
   const legacyStyle = target ? legacyPreselectStyle(target, members) : null;
 
   useEffect(() => {
     if (!target) return;
+    setAdded([]);
     form.resetFields();
-    form.setFieldsValue({ items: itemsInitial(target, members) });
-  }, [target, members, form]);
+    form.setFieldsValue({ items: itemsInitial(target, baseMembers) });
+  }, [target, baseMembers, form]);
 
   const mutation = useMutation({
     mutationFn: ({ id, items }: { id: string; items: GoodsItemIn[] }) => putItems(id, items),
     onSuccess: () => {
-      message.success("颜色尺码已更新");
+      message.success("合作款式和颜色尺码已更新");
       refresh();
       onClose();
     },
@@ -39,7 +46,7 @@ export function ItemsModal({ target, onClose }: Props) {
 
   return (
     <Modal
-      title={target ? `改颜色尺码 · ${target.internal_code}` : "改颜色尺码"}
+      title={target ? `补充款式/颜色尺码 · ${target.internal_code}` : "补充款式/颜色尺码"}
       open={!!target}
       onCancel={onClose}
       onOk={() => form.submit()}
@@ -48,7 +55,7 @@ export function ItemsModal({ target, onClose }: Props) {
       destroyOnHidden
     >
       <Typography.Paragraph style={{ marginTop: 16, color: token.colorTextSecondary }}>
-        只改颜色尺码，不换商品；要换商品请用「改归属商品」。
+        {canAppend ? "推送发货前可添加本次合作款式，并选好每款颜色尺码；保留已确认款式，不改变服务费和发布账号，无需重新审批。" : "当前阶段只可调整已有款式的颜色尺码，不能再追加款式。"}
       </Typography.Paragraph>
       <Form
         form={form}
@@ -70,6 +77,20 @@ export function ItemsModal({ target, onClose }: Props) {
           members={members}
           legacy={legacyStyle && target?.legacy_color_spec ? { styleId: legacyStyle, spec: target.legacy_color_spec } : null}
         />
+        {canAppend && <Form.Item label="添加合作款式" extra="仅添加到这张合作单，不修改公共商品或套装。保存前可移除本次新选款式。">
+          <StyleSelect value={null} aria-label="添加合作款式" onChange={(styleId, option) => {
+            if (!styleId) return;
+            if (members.some((m) => m.style_id === styleId)) {
+              message.info("该款式已在本单中");
+              return;
+            }
+            const name = option?.label ?? "新增款式";
+            setAdded((previous) => [...previous, { style_id: styleId, display_short_name: name, goods_title: name }]);
+          }} />
+          {added.map((member) => <Typography.Paragraph key={member.style_id} style={{ marginTop: 8, marginBottom: 0 }}>
+            {member.display_short_name} <Typography.Link onClick={() => setAdded((previous) => previous.filter((m) => m.style_id !== member.style_id))}>移除本次新增</Typography.Link>
+          </Typography.Paragraph>)}
+        </Form.Item>}
       </Form>
     </Modal>
   );

@@ -56,6 +56,7 @@ from app.modules.promotion.enums import (
 from app.modules.promotion.exceptions import (
     FieldPermissionDenied,
     InvalidSkuReferenceError,
+    InvalidStyleReferenceError,
     PublishDateInFutureError,
     SourceExtraKeyRetiredError,
 )
@@ -77,6 +78,7 @@ from app.modules.promotion.models import (
     Promotion,
     PromotionAmountLog,
 )
+from app.modules.promotion.read_access import require_promotion_owner
 from app.modules.promotion.receiver import (
     RECEIVER_FIELDS,
     normalize_receiver_phone,
@@ -222,7 +224,9 @@ class PromotionServiceBase:
             if snapshot is not None:
                 raise StateTransitionConflictError("推广已变更或不可操作，请刷新后重试")
             raise PromotionNotFoundError(f"推广 {promotion_id} 不存在")
-        if promotion.completed_at is not None and not (await self._flow_actor(user)).is_star:
+        actor = await self._flow_actor(user)
+        require_promotion_owner(promotion, actor)
+        if promotion.completed_at is not None and not actor.is_star:
             raise PromotionCompletedReadonlyError("已完结，只读")
         if not promotion.is_active and not include_inactive:
             if was_active:
@@ -372,6 +376,13 @@ class PromotionServiceBase:
         """
         if not await self.amount_log_readable(user):
             raise FieldPermissionDenied(field="quote_amount", entity="promotion")
+        actor = await self._flow_actor(user)
+        promotion = await self._repo.get_by_id(promotion_id, include_inactive=True)
+        if promotion is None:
+            from app.modules.promotion.exceptions import PromotionNotFoundError
+
+            raise PromotionNotFoundError()
+        require_promotion_owner(promotion, actor)
 
         rows = await self._repo.amount_log(
             tenant_id=user.tenant_id, promotion_id=promotion_id, limit=limit
@@ -586,10 +597,12 @@ class PromotionServiceBase:
         goods_main_id: UUID | None,
         style_id: UUID,
         items: builtins.list[GoodsItemIn],
+        required_members: builtins.list[UUID] | None = None,
+        allow_extra: bool = False,
     ) -> builtins.list[tuple[UUID, UUID]]:
         """推广单商品明细入参校验（``POST /``；之后 ``PUT /{id}/items`` 与推送补选共用）。
 
-        顺序：同一款式出现两次 → 款式集合 ≠ 归属商品的成员（多出 / 缺少都列出来）→ 有行没选 sku
+        顺序：同一款式出现两次 → 缺少必需成员 / 当前入口不能追加款式 → 有行没选 sku
         （都是 422 ``VALIDATION_ERROR``）→ sku 不存在、已删或不属于该行款式（422 ``INVALID_SKU_REFERENCE``）。
         返回按传入顺序的 ``(style_id, sku_id)``，给 ``PromotionItemRepository.replace``。
         """
@@ -600,10 +613,14 @@ class PromotionServiceBase:
                 "同一款式只能有一行颜色尺码",
                 details={"duplicate_style_ids": [str(s) for s in duplicates]},
             )
-        members = await self._items_repo.members_of(goods_main_id=goods_main_id, style_id=style_id)
+        members = (
+            required_members
+            if required_members is not None
+            else await self._items_repo.members_of(goods_main_id=goods_main_id, style_id=style_id)
+        )
         missing = [s for s in members if s not in given]
         extra = [s for s in given if s not in members]
-        if missing or extra:
+        if missing or (extra and not allow_extra):
             raise ValidationError(
                 "颜色尺码明细要与商品的成员款式一一对应",
                 details={
@@ -611,6 +628,10 @@ class PromotionServiceBase:
                     "extra_style_ids": [str(s) for s in extra],
                 },
             )
+        for extra_style_id in extra:
+            extra_style = await self._style_repo.get_by_id(extra_style_id)
+            if extra_style is None or extra_style.is_deleted or not extra_style.is_active:
+                raise InvalidStyleReferenceError("追加款式不存在、已删除或已停用")
         rows: builtins.list[tuple[UUID, UUID]] = []
         no_sku: builtins.list[UUID] = []
         for item in items:
@@ -668,18 +689,25 @@ class PromotionServiceBase:
         self,
         promotion: Promotion,
         members_by_goods: Mapping[UUID, builtins.list[UUID]] | None,
+        items: builtins.list[PromotionItemView] | None = None,
     ) -> builtins.list[UUID]:
-        """明细应有的成员款式：``members_by_goods`` 是列表整页一次查好的（只含有启用成员的套装），
-        None 时按这一张单现查；口径都是 ``members_of``。"""
+        """本单成员 = 原商品必需成员 ∪ 本单已保存款式，追加不能掩盖原套装缺项。
+        列表传整页预加载的商品成员和明细，单条按需查询。"""
         if members_by_goods is None:
-            return await self._items_repo.members_of(
+            required = await self._items_repo.members_of(
                 goods_main_id=promotion.goods_main_id, style_id=promotion.style_id
             )
-        return (
-            members_by_goods.get(promotion.goods_main_id)
-            if promotion.goods_main_id is not None
-            else None
-        ) or [promotion.style_id]
+        else:
+            required = (
+                members_by_goods.get(promotion.goods_main_id)
+                if promotion.goods_main_id is not None
+                else None
+            ) or [promotion.style_id]
+        if items is None:
+            items = (await self._items_repo.list_by_promotions([promotion.id])).get(
+                promotion.id, []
+            )
+        return list(dict.fromkeys([*required, *(item.style_id for item in items)]))
 
     def _goods_member_responses(
         self,
@@ -778,7 +806,7 @@ class PromotionServiceBase:
         if negotiators is None:
             negotiators = await self._repo.negotiator_ids([promotion.id])
         if members is None:
-            members = await self._members_of(promotion, members_by_goods)
+            members = await self._members_of(promotion, members_by_goods, items)
         if attachment_refs is None:
             attachment_refs = (
                 await self._repo.get_payment_attachment_refs(
@@ -837,6 +865,7 @@ class PromotionServiceBase:
         style_names: Mapping[UUID, tuple[str, str | None, str | None]] | None = None,
         metric_settings: PlatformMetricSettings | None = None,
         freights: Mapping[UUID, ReturnFreightPayment] | None = None,
+        blogger_details: Mapping[UUID, tuple[str, str, str]] | None = None,
     ) -> PromotionResponse:
         """组装响应：字段权限过滤 + 衍生字段计算 + 矩阵 ``ui``.
 
@@ -860,6 +889,11 @@ class PromotionServiceBase:
         """
         if actor is None:
             actor = await self._flow_actor(user)
+        if blogger_details is None:
+            blogger_details = await self._repo.blogger_public_details(
+                [promotion.blogger_id], tenant_id=user.tenant_id
+            )
+        blogger_info = blogger_details.get(promotion.blogger_id)
         ctx = actor.field_ctx
         from app.modules.blogger.account_schemas import AccountSnapshot
         from app.modules.blogger.account_service import visible_snapshot
@@ -1034,7 +1068,7 @@ class PromotionServiceBase:
         # 矩阵 ui（7.1）：列表的阶段、谈款人、套装成员整页一次查好透传，单条现算
         if stage is None:
             stage = await self._compute_stage(promotion, today=today, thresholds=thresholds)
-        members = await self._members_of(promotion, members_by_goods)
+        members = await self._members_of(promotion, members_by_goods, items)
         if style_names is None:
             style_names = await self._items_repo.style_names(members)
         goods_members = self._goods_member_responses(promotion, members, style_names)
@@ -1093,6 +1127,9 @@ class PromotionServiceBase:
             sku_id=promotion.sku_id,
             goods_main_id=promotion.goods_main_id,
             blogger_id=promotion.blogger_id,
+            blogger_nickname=blogger_info[0] if blogger_info else None,
+            blogger_account=blogger_info[1] if blogger_info else None,
+            blogger_platform=blogger_info[2] if blogger_info else None,
             pr_id=promotion.pr_id,
             line_id=promotion.line_id,
             style_code_snapshot=promotion.style_code_snapshot,

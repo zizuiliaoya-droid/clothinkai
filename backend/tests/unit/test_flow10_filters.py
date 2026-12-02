@@ -49,6 +49,7 @@ def test_fault_patch_whitelist():
         "receiver_address",
         "note_title",
         "source_extra",
+        "sku_id",  # 待发货本人PR可补颜色尺码，推送仓库权限仍独立。
     }, "FLOW7_FAULT_EXPECTED:patch_whitelist"
 
 

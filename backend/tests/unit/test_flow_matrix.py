@@ -1114,8 +1114,9 @@ def test_real_ui_shape() -> None:
         "freight_payment": {"state": "read"},
         "timeline": {"state": "read"},
     }
-    # PR：合作信息、归属商品、服务费都只读（11-16），只能改收件
+    # PR：合作信息、归属商品、服务费只读；待推送前可补本单款式/颜色尺码。
     assert _real_ui("pr", P_DOCS["待推送仓库"]).to_dict(view="list")["edits"] == [
+        "goods_items",
         "receiver",
         "publish_info",
         "return_waybill",
@@ -1181,7 +1182,9 @@ def test_real_writable_fields() -> None:
     # 已发货的 C 列：PR 全都只读；历史单按 A 列，PR 能改收件，颜色尺码、归属商品仍读
     assert wf.allowed == other
     assert writable_fields(PERSONAS["pr"], P_DOCS["催发·历史单"]).allowed == receiver | other
-    assert writable_fields(PERSONAS["pr"], P_DOCS["待推送仓库·模式空"]).allowed == receiver | other
+    assert writable_fields(
+        PERSONAS["pr"], P_DOCS["待推送仓库·模式空"]
+    ).allowed == receiver | other | {"sku_id"}
     # 7 天数据（D13）：PR 只在待录 7 天数据时能写点赞；录过之后（待复盘）只有管理员
     assert (
         writable_fields(PERSONAS["pr"], P_DOCS["待录 7 天数据"]).allowed == {"like_count"} | other
@@ -1403,6 +1406,25 @@ def test_promotion_review_ui_and_require() -> None:
         ensure_gates(PERSONAS["pr_manager"], bare, "review")
     assert _code(exc) == "FLOW_GATE_MISSING"
     assert exc.value.details["missing"] == _REVIEW_MISSING
+    missing_fee = replace(doc, return_shipping_fee=None)
+    assert _real_ui("pr_manager", missing_fee).actions["review"].to_dict()["missing"] == [
+        {"key": "return_shipping_fee", "label": "寄回运费（无运费填0）"}
+    ]
+    freight_only = replace(
+        doc,
+        quote_amount=Decimal(0),
+        return_shipping_fee=Decimal("12"),
+        return_shipping_payer="博主垫付",
+        has_payment_qr=False,
+    )
+    assert _real_ui("pr_manager", freight_only).actions["review"].to_dict()["missing"] == [
+        _REVIEW_MISSING[1]
+    ]
+    for exempt in (
+        replace(freight_only, return_shipping_payer="到付"),
+        replace(freight_only, freight_status="已付款"),
+    ):
+        require(PERSONAS["pr_manager"], exempt, "review")
     # 应付 0 不要码、送拍不要寄回单号；寄拍召回成功且有召回寄回截图也算寄回
     for ok in (
         replace(bare, quote_amount=Decimal("0"), cooperation_mode="送拍"),

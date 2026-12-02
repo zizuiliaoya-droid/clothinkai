@@ -84,7 +84,10 @@ class DrillService:
         rows = await self._repo.page(filters, limit=page_size, offset=(page - 1) * page_size)
         quote_ok, cost_ok = promotion_amounts_visible(field_ctx)
         visible = await self._read_access.visible_ids(
-            [r["id"] for r in rows], tenant_id=tenant_id, perms=perms
+            [r["id"] for r in rows],
+            tenant_id=tenant_id,
+            perms=perms,
+            role_codes=field_ctx.role_codes,
         )
         return DrillPromotionPage(
             items=[

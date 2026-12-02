@@ -98,6 +98,7 @@ import { BADGE_LABELS, STAGE_FILTERS, stageCountParams } from "@/features/promot
 import "./PromotionListPage.css";
 import { usePromotionColumnPreference } from "@/features/preference/usePromotionColumnPreference";
 import { PromotionColumnSettings } from "@/features/preference/PromotionColumnSettings";
+import { BloggerHoverCard } from "@/components/BloggerHoverCard/BloggerHoverCard";
 import { visibleColumnKeys } from "@/features/preference/columnPreference";
 import { formatMoney } from "@/utils/money";
 
@@ -385,11 +386,11 @@ export function PromotionListPage() {
       },
       edits: {
         other_info: { label: "其他信息", onClick: () => setExtraTarget(record) },
-        return_waybill: { label: record.return_waybill ? "改寄回单号" : "填寄回单号", onClick: () => setWaybillTarget(record) },
+        return_waybill: { label: record.return_waybill ? "改寄回信息" : "填寄回信息", onClick: () => setWaybillTarget(record) },
         // PR-5 起归属商品只有主管、管理员能改（11-53），PR 的 edits 里没有 goods
         goods: { label: "改归属商品", onClick: () => setGoodsTarget(record) },
         receiver: { label: "改收件信息", onClick: () => setReceiverTarget(record) },
-        goods_items: { label: "改颜色尺码", onClick: () => setItemsTarget(record) },
+        goods_items: { label: "补充款式/颜色尺码", onClick: () => setItemsTarget(record) },
         payment_qr: { label: "收款码", onClick: () => setPaymentQrTarget(record) },
       },
     });
@@ -425,6 +426,14 @@ export function PromotionListPage() {
   const columns: ColumnsType<Promotion> = [
     { title: "跟进", key: "engagement", width: 150, render: (_, row) => <EngagementTags comment={row.comment_state} followUp={row.follow_up} /> },
     { title: "当前阶段", key: "stage", width: 230, fixed: screens.md ? "left" : undefined, render: (_, row) => <PromotionStageCell row={row} /> },
+    { title: "合作博主", key: "blogger", width: 190, render: (_, row) => <div>
+      <BloggerHoverCard bloggerId={row.blogger_id} bloggerName={row.blogger_nickname}>
+        <Typography.Link>{row.blogger_nickname || "未填写昵称"}</Typography.Link>
+      </BloggerHoverCard>
+      {row.blogger_account && <div style={{color: token.colorTextSecondary, fontSize: token.fontSizeSM}}>
+        {row.blogger_platform || row.platform} · {row.blogger_account}
+      </div>}
+    </div> },
     {
       // 7c-15：成员款式主图并排（套装每个成员 1 张，缺图不占位，都没有显示「暂无主图」），64px；宽度放得下 2 张
       title: "主图",

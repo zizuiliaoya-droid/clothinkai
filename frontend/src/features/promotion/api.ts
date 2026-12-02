@@ -306,11 +306,12 @@ export async function uploadSettlementChat(
  */
 export async function setReturnWaybill(
   promotionId: string,
-  returnWaybill: string
+  returnWaybill: string,
+  freight?: { return_shipping_fee: string; return_shipping_payer: "博主垫付" | "到付" }
 ): Promise<Promotion> {
   const resp = await apiClient.post<Promotion>(
     `/api/promotions/${promotionId}/return-waybill`,
-    { return_waybill: returnWaybill }
+    { return_waybill: returnWaybill, ...freight }
   );
   return resp.data;
 }

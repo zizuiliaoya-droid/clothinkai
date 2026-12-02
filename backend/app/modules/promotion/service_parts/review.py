@@ -10,6 +10,7 @@ from app.core import events as event_bus
 from app.core.metrics import (
     promotion_state_transitions_total,
 )
+from app.core.security.field_permissions import can_write_field
 from app.modules.auth.models import User
 from app.modules.flow.exceptions import FlowActionForbiddenError
 from app.modules.flow.line_events import LineEventRepository, LineEventType
@@ -31,11 +32,13 @@ from app.modules.promotion.exceptions import (
     SettlementAlreadyExistsError,
     StateTransitionConflictError,
 )
+from app.modules.promotion.flow_matrix import settlement_return_freight
 from app.modules.promotion.schemas import (
     PromotionResponse,
     PromotionResubmitRequest,
     PromotionReturnWaybillRequest,
     PromotionReviewRequest,
+    PromotionUpdate,
     ReviewOutcome,
 )
 from app.modules.promotion.service_parts.base import (
@@ -112,8 +115,8 @@ class PromotionReviewMixin(PromotionServiceBase):
             await require_fulfilled(self._session, promotion_id, user.tenant_id)
             # ④ 寄拍要有寄回单号（或召回成功且有召回寄回截图）⑤ 应付 > 0 要有收款码 → 缺了 422 FLOW_GATE_MISSING
             ensure_gates(actor, doc, "review")
-            # 应付分流（3.4）：审核时还没有结款单、追加项为 0，应付就是服务费，与合作模式无关
-            if (promotion.quote_amount or Decimal(0)) <= 0:
+            # PR预填的博主垫付运费也属于本次应付，零服务费不能直接跳过运费付款。
+            if (promotion.quote_amount or Decimal(0)) + settlement_return_freight(doc) <= 0:
                 # R3：直接已结款，不发事件、不建结款单
                 to_state = SettlementStatus.SETTLED.value
                 action_name = "approve_no_payment"
@@ -200,7 +203,9 @@ class PromotionReviewMixin(PromotionServiceBase):
             review_payload = {"destination": to_state}
             if updated.quote_amount is not None:
                 # 金额存字符串（6.3）；读时过服务费字段规则（运营删）
-                review_payload["payable"] = str(updated.quote_amount)
+                review_payload["payable"] = str(
+                    updated.quote_amount + settlement_return_freight(doc)
+                )
         else:
             review_event = LineEventType.REVIEW_REJECTED
             review_payload = {"reject_category": reject_category}
@@ -256,6 +261,7 @@ class PromotionReviewMixin(PromotionServiceBase):
                 requested_by=user.id,
                 requested_at=now,
                 line_id=promotion.line_id,
+                return_shipping_fee=settlement_return_freight(doc),
             )
             try:
                 await event_bus.dispatch(event, session=self._session)
@@ -410,6 +416,28 @@ class PromotionReviewMixin(PromotionServiceBase):
         if promotion is None:
             raise PromotionNotFoundError(f"推广 {promotion_id} 不存在")
 
+        if payload.return_shipping_fee is not None or payload.return_shipping_payer is not None:
+            actor = await self._flow_actor(user)
+            if not can_write_field("promotion", "cost_snapshot", actor.field_ctx):
+                raise FieldPermissionDenied(field="cost_snapshot", entity="promotion")
+            doc = await self._promotion_doc(promotion)
+            if doc.settlement_status is not None or doc.freight_status is not None:
+                raise StateTransitionConflictError("已生成结款单或独立运费单，请在对应单据处理运费")
+            amount_before = self._amount_snapshot(promotion)
+            if payload.return_shipping_fee is not None:
+                promotion.return_shipping_fee = payload.return_shipping_fee
+            if payload.return_shipping_payer is not None:
+                promotion.return_shipping_payer = payload.return_shipping_payer
+            self._log_amount_changes(
+                promotion_id=promotion.id,
+                tenant_id=promotion.tenant_id,
+                user_id=user.id,
+                before=amount_before,
+                after=self._amount_snapshot(promotion),
+                payload=PromotionUpdate(
+                    **payload.model_dump(exclude_unset=True, include={"return_shipping_fee"})
+                ),
+            )
         before = promotion.return_waybill
         promotion.return_waybill = payload.return_waybill
         await self._session.flush()

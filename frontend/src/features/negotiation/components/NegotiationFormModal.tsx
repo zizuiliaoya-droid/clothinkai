@@ -204,7 +204,7 @@ export function NegotiationFormModal({ target, onClose, onPrepare }: Props) {
     mutationFn: async ({ mode, values }) => {
       const rows = membersRef.current;
       const payload = negotiationPayload(values, rows);
-      if (!canWriteAmount || (!legacy && !amountManual.current)) delete payload.quote_amount;
+      if (!canWriteAmount || ((!legacy || selectionEdited) && !amountManual.current)) delete payload.quote_amount;
       let saved: Negotiation;
       try {
         saved = savedId ? await updateNegotiation(savedId, payload) : await createNegotiation(payload);
@@ -338,7 +338,7 @@ export function NegotiationFormModal({ target, onClose, onPrepare }: Props) {
         <Alert type="warning" showIcon style={{ marginTop: 12 }} message={ITEMS_OPTIONAL_HINT} />
       )}
       <Form form={form} layout="vertical" style={{ marginTop: 16 }}>
-        <Form.Item name="platform" label={SUBMIT_GATE_LABEL.platform} required style={{ maxWidth: 240 }}>
+        <Form.Item name="platform" label="主账号平台" extra="用于筛选主账号；双平台合作在下方选择约定发布账号。" required style={{ maxWidth: 340 }}>
           <Select options={PLATFORMS.map((p) => ({ label: p, value: p }))} onChange={() => {
             form.setFieldValue("blogger_id", undefined);
             form.setFieldValue("account_ids", undefined);
@@ -363,7 +363,7 @@ export function NegotiationFormModal({ target, onClose, onPrepare }: Props) {
             }
           />
         </Form.Item>
-        <AccountSelection form={form} enabled={open} snapshot={editing?.account_snapshot} legacy={legacy} preserveSnapshot={!selectionEdited && !!editing?.account_snapshot}
+        <AccountSelection form={form} enabled={open} snapshot={editing?.account_snapshot} legacy={legacy && !selectionEdited} preserveSnapshot={!selectionEdited && !!editing?.account_snapshot}
           onSelectionChange={selectionChanged} onReference={receiveReference} onPermissions={receivePermissions} />
         <Form.Item name="style_id" label="款式" extra="提交审核前必填" required={false} rules={[{ required: returned, message: "请选择款式" }]}>
           <StyleSelect

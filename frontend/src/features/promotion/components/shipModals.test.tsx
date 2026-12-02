@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // 发货 4 个弹窗：按 target 出成员行、缺项、旧单预选与提示文字。
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -10,8 +10,10 @@ import { ReceiverModal } from "./ReceiverModal";
 import { ShipPushModal } from "./ShipPushModal";
 import { ShipWithdrawModal } from "./ShipWithdrawModal";
 
-vi.mock("@/features/promotion/api", () => ({}));
+const api = vi.hoisted(() => ({ putItems: vi.fn().mockResolvedValue({}) }));
+vi.mock("@/features/promotion/api", () => api);
 vi.mock("@/features/product/api", () => ({
+  listStyles: () => Promise.resolve({ items: [{ id: "s2", style_code: "ST-2", style_name: "合作裤子" }], total: 1 }),
   listSkusByStyle: (styleId: string) =>
     Promise.resolve(
       styleId === "s1"
@@ -119,6 +121,30 @@ describe("ShipPushModal", () => {
 });
 
 describe("ItemsModal", () => {
+  it("待发货追加款式时保留原SKU，补齐新增款SKU后整单保存", async () => {
+    api.putItems.mockClear();
+    const target = promo({ publish_status: "未发布", recall_status: "未召回", items: [{ style_id: "s1", sku_id: "k2" } as Promotion["items"][number]] });
+    render(wrap(<ItemsModal target={target} onClose={() => {}} />));
+    expect(await screen.findByText("黑色 / L")).toBeTruthy();
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "添加合作款式" }));
+    fireEvent.click(await screen.findByText("ST-2 合作裤子"));
+    expect(await screen.findByText("颜色尺码 · ST-2 合作裤子")).toBeTruthy();
+    expect(screen.getByText("黑色 / L")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "保 存" }));
+    expect(await screen.findByText("必填")).toBeTruthy();
+    expect(api.putItems).not.toHaveBeenCalled();
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "ST-2 合作裤子 颜色尺码" }));
+    fireEvent.click(await screen.findByText("白色 / S"));
+    fireEvent.click(screen.getByRole("button", { name: "保 存" }));
+    await waitFor(() => expect(api.putItems).toHaveBeenCalledWith("p1", [{ style_id: "s1", sku_id: "k2" }, { style_id: "s2", sku_id: "k3" }]));
+  });
+
+  it("推送后只改已有颜色尺码，不显示追加入口", async () => {
+    render(wrap(<ItemsModal target={promo({ ship_status: "待打单", ship_pushed_at: "2026-12-02T00:00:00Z", publish_status: "未发布", recall_status: "未召回" })} onClose={() => {}} />));
+    expect(await screen.findByText("当前阶段只可调整已有款式的颜色尺码，不能再追加款式。")).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "添加合作款式" })).toBeNull();
+  });
+
   it("已有明细：带出当前颜色尺码", async () => {
     render(
       wrap(

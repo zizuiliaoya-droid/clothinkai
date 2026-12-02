@@ -32,7 +32,7 @@ scene = _scene
     [
         ("admin", 200),
         ("pr", 200),
-        ("pr2", 200),
+        ("pr2", 404),
         ("pr_manager", 200),
         ("operations", 200),
         ("finance", 403),
@@ -65,7 +65,7 @@ async def test_report_link_matches_detail_and_grant(session, scene):
     assert (await _call(session, finance, f"/api/promotions/{scene.p1}")).status_code == 404
     perms = EffectivePermissions(str(finance.id), frozenset({"promotion:read"}))
     assert scene.p1 not in await PromotionReadAccess(session).visible_ids(
-        [scene.p1], tenant_id=finance.tenant_id, perms=perms
+        [scene.p1], tenant_id=finance.tenant_id, perms=perms, role_codes=frozenset({"finance"})
     )
 
 
@@ -87,9 +87,17 @@ async def test_shared_access_uses_real_app_role(
         await _as_app(session, tenant_a.id)
         access = PromotionReadAccess(session)
         perms = EffectivePermissions("rls-test", frozenset({"promotion:read"}))
-        assert await access.visible_ids(ids, tenant_id=tenant_a.id, perms=perms) == {ids[0]}
-        assert await access.get(ids[1], tenant_id=tenant_a.id, perms=perms) is None
-        assert await access.get(ids[0], tenant_id=tenant_a.id, perms=perms) is not None
+        assert await access.visible_ids(
+            ids, tenant_id=tenant_a.id, perms=perms, role_codes=frozenset()
+        ) == {ids[0]}
+        assert (
+            await access.get(ids[1], tenant_id=tenant_a.id, perms=perms, role_codes=frozenset())
+            is None
+        )
+        assert (
+            await access.get(ids[0], tenant_id=tenant_a.id, perms=perms, role_codes=frozenset())
+            is not None
+        )
     finally:
         tenant_id_ctx.reset(token)
 
@@ -105,7 +113,9 @@ async def test_detail_service_rejects_report_and_finance_only() -> None:
     service = PromotionService.__new__(PromotionService)
     service._repo = SimpleNamespace(get_by_id=AsyncMock(return_value=SimpleNamespace(id=uuid4())))
     service._session = AsyncMock()
-    service._flow_actor = AsyncMock(return_value=SimpleNamespace(perms=perms))
+    service._flow_actor = AsyncMock(
+        return_value=SimpleNamespace(perms=perms, field_ctx=SimpleNamespace(role_codes=frozenset()))
+    )
     service._to_response = AsyncMock(return_value="must not expose")
     with pytest.raises(PermissionDeniedError):
         await service.get_promotion(uuid4(), user)

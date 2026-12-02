@@ -208,7 +208,10 @@ class BiService:
         rows = rows[:MAX_NOTE_POINTS]
         cost_ok = promotion_amounts_visible(field_ctx)[1]
         visible = await self._read_access.visible_ids(
-            [r["promotion_id"] for r in rows], tenant_id=tenant_id, perms=perms
+            [r["promotion_id"] for r in rows],
+            tenant_id=tenant_id,
+            perms=perms,
+            role_codes=field_ctx.role_codes,
         )
         return BiGoodsNotes(
             goods_id=goods_id,

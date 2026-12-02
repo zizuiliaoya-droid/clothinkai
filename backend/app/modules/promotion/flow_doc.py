@@ -71,6 +71,8 @@ class PromotionDoc(FlowDocBase):
     retro_status: str = "未开始"
     completed_at: datetime | None = None
     freight_status: str | None = None
+    return_shipping_fee: Decimal | None = None
+    return_shipping_payer: str | None = None
 
     def _open_unpublished(self) -> bool:
         return (
@@ -183,6 +185,8 @@ def build_promotion_doc(
         retro_status=promotion.retro_status,
         completed_at=promotion.completed_at,
         return_waybill=promotion.return_waybill,
+        return_shipping_fee=promotion.return_shipping_fee,
+        return_shipping_payer=promotion.return_shipping_payer,
         has_recall_waybill=promotion.recall_waybill_attachment_id is not None,
         metrics_available_from=metrics_available_from(promotion.actual_publish_date),
     )

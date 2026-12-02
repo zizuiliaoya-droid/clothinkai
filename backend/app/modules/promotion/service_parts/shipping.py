@@ -171,6 +171,7 @@ class PromotionShippingMixin(PromotionServiceBase):
                 goods_main_id=promotion.goods_main_id,
                 style_id=promotion.style_id,
                 items=payload.items,
+                required_members=await self._members_of(promotion, None),
             )
             if payload.items is not None
             else None

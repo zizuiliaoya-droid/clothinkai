@@ -231,12 +231,22 @@ class LineEventService:
         actor = await load_flow_actor(user.id, self._roles, self._perms)
         header = await self._lines.header(tenant_id=user.tenant_id, line_id=line_id)
         promotion, negotiation = header.promotion, header.negotiation
-        sees_promotion = promotion is not None and actor.perms.has("promotion", "read")
+        from app.modules.promotion.read_access import only_own_promotions
+
+        promotion_in_scope = promotion is not None and (
+            not only_own_promotions(actor.perms, actor.field_ctx.role_codes)
+            or promotion.pr_id == user.id
+        )
+        if promotion is not None and not promotion_in_scope:
+            raise LineNotFoundError(details={"line_id": str(line_id)})
+        sees_promotion = promotion_in_scope and actor.perms.has("promotion", "read")
         sees_negotiation = negotiation is not None and can_see_negotiation(
             actor, pr_id=negotiation.pr_id, status=negotiation.status
         )
-        sees_settlement = (header.has_settlement or header.has_freight) and actor.perms.has(
-            "finance.settlement", "read"
+        sees_settlement = (
+            promotion_in_scope
+            and (header.has_settlement or header.has_freight)
+            and actor.perms.has("finance.settlement", "read")
         )
         if not (sees_promotion or sees_negotiation or sees_settlement):
             raise LineNotFoundError(details={"line_id": str(line_id)})
@@ -259,6 +269,10 @@ class LineEventService:
         图片后端代传私有桶（用途 ``line_comment_image``）；事件写失败整单回滚并删掉已传的对象。
         """
         actor, header, _, _ = await self._visible_line(line_id, user)
+        if header.promotion is not None:
+            from app.modules.promotion.read_access import require_promotion_owner
+
+            require_promotion_owner(header.promotion, actor)
         if not (
             actor.perms.has(SCOPE_NEGOTIATION, "write") or actor.perms.has("promotion", "write")
         ):
