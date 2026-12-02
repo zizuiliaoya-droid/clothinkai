@@ -1227,7 +1227,7 @@ class TestThreeModeReviewFlow:
         product_factory: Any,
         blogger_factory: Any,
     ) -> None:
-        """寄拍没有寄回单号时审核通过被拒 —— 财务看不到单据就结不了款。"""
+        """寄拍缺寄回单号和运费时不能提交财务，并完整提示两个缺项。"""
         token = tenant_id_ctx.set(tenant_a.id)
         try:
             svc, promo, reviewer = await self._published(
@@ -1247,7 +1247,10 @@ class TestThreeModeReviewFlow:
                     PromotionReviewRequest(action=ReviewAction.APPROVE),
                     reviewer,
                 )
-            assert [m["key"] for m in exc.value.details["missing"]] == ["return_waybill"]
+            assert [m["key"] for m in exc.value.details["missing"]] == [
+                "return_waybill",
+                "return_shipping_fee",
+            ]
             # 状态没有被推进
             still = await svc._repo.get_by_id(promo.id)
             assert still is not None
@@ -1255,7 +1258,7 @@ class TestThreeModeReviewFlow:
         finally:
             tenant_id_ctx.reset(token)
 
-    async def test_consignment_passes_after_waybill_uploaded(
+    async def test_consignment_passes_after_waybill_and_zero_fee_recorded(
         self,
         session: AsyncSession,
         tenant_a: Any,
@@ -1265,7 +1268,7 @@ class TestThreeModeReviewFlow:
         blogger_factory: Any,
         cross_unit_event_bus: Any,
     ) -> None:
-        """补上寄回单号后寄拍能过审并进入待财务付款。
+        """补上寄回单号并明确记录无运费后，寄拍能过审并进入待财务付款。
 
         需要 cross_unit_event_bus：走待付款的路径会发 SettlementRequested，
         那是强一致事件，没有 listener 会直接抛错。
@@ -1284,10 +1287,15 @@ class TestThreeModeReviewFlow:
             )
             with_waybill = await svc.set_return_waybill(
                 promo.id,
-                PromotionReturnWaybillRequest(return_waybill="SF1234567890"),
+                PromotionReturnWaybillRequest(
+                    return_waybill="SF1234567890",
+                    return_shipping_fee=Decimal("0.00"),
+                    return_shipping_payer="博主垫付",
+                ),
                 reviewer,
             )
             assert with_waybill.return_waybill == "SF1234567890"
+            assert with_waybill.return_shipping_fee == Decimal("0.00")
 
             reviewed = await svc.review(
                 promo.id,
