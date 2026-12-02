@@ -37,7 +37,7 @@ export interface ImportResultModalProps {
 }
 
 /**
- * 一次导入的结果（8a-6，只对重复规则可切换的来源打开：商品资料、博主）。
+ * 一次导入的结果（商品资料、博主及日报来源）。
  *
  * 每 2 秒轮询批次直到不再处理中（最多 2 分钟，超时提示去导入记录页看）；按行显示
  * 新增 / 仅补空 / 重复已跳过 / 冲突 / 失败，另显示补空对象数与内嵌主图款数（读过内嵌图时）；
@@ -239,6 +239,14 @@ export function ImportResultModal({ open, batchId, onClose, onComplete }: Import
               type="warning"
               showIcon
               message={`本批次还有 ${batch.pending_conflicts} 条冲突待处理（冲突的对象没有被改动）`}
+            />
+          )}
+          {batch.error_summary && (
+            <Alert
+              type="error"
+              showIcon
+              message="批次处理失败原因"
+              description={batch.error_summary}
             />
           )}
           {batch.failed > 0 && (

@@ -5,7 +5,7 @@ import type { UploadProps } from "antd";
 import { useQueryClient } from "@tanstack/react-query";
 import { downloadImportTemplate, uploadImportFile } from "@/features/import/api";
 import { importUploadErrorMessage } from "@/features/import/uploadError";
-import { extractErrorMessage } from "@/services/apiClient";
+import { extractErrorMessage, isApiError } from "@/services/apiClient";
 
 interface Props {
   /** 后端 importer adapter source（如 manual_style_sku / qianniu / wanxiangtai）。 */
@@ -22,6 +22,8 @@ interface Props {
   columnsNote?: string;
   /** 上传成功后回调（可选），参数为新建的批次 id。 */
   onUploaded?: (batchId: string) => void;
+  /** 重复文件时查看已有批次；未提供时保留原报错行为。 */
+  onExistingBatch?: (batchId: string) => void;
   /** 文件超过大小上限时接在报错后的提示（可选，如商品资料的「请分批导出」）。 */
   tooLargeHint?: string;
   /** 上传成功提示后面接的一句（可选，如结款页的「结果在『系统管理 → 导入记录』里看」）。 */
@@ -45,6 +47,7 @@ export function ImportUploadButton({
   templateColumns,
   columnsNote = DEFAULT_COLUMNS_NOTE,
   onUploaded,
+  onExistingBatch,
   tooLargeHint,
   successHint,
   size = "middle",
@@ -92,7 +95,15 @@ export function ImportUploadButton({
         refresh();
         onUploaded?.(resp.batch_id);
       } catch (err) {
-        message.error(importUploadErrorMessage(err, tooLargeHint));
+        const existingBatchId = isApiError(err) && err.response.data.code === "IMPORT_DUPLICATE_FILE"
+          ? err.response.data.details?.existing_batch_id
+          : undefined;
+        if (onExistingBatch && typeof existingBatchId === "string" && existingBatchId) {
+          message.info("该文件已有导入记录，正在查看处理结果");
+          onExistingBatch(existingBatchId);
+        } else {
+          message.error(importUploadErrorMessage(err, tooLargeHint));
+        }
       } finally {
         setUploading(false);
       }

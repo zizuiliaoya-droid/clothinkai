@@ -3,7 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { downloadImportTemplate } from "@/features/import/api";
+import { downloadImportTemplate, uploadImportFile } from "@/features/import/api";
 import { ImportUploadButton } from "./ImportUploadButton";
 
 vi.mock("@/features/import/api", () => ({
@@ -48,6 +48,26 @@ describe("空白导入模板", () => {
     fireEvent.click(screen.getByRole("button", { name: /下载空模板/ }));
     await waitFor(() => expect(screen.getByText("没有模板下载权限")).toBeTruthy());
     expect(screen.getByRole("button", { name: /下载空模板/ })).not.toHaveClass("ant-btn-loading");
+  });
+
+  it("未接已有批次回调的页面保持原重复文件报错，不触发上传成功回调", async () => {
+    const onUploaded = vi.fn();
+    vi.mocked(uploadImportFile).mockRejectedValue({
+      response: { status: 409, data: {
+        code: "IMPORT_DUPLICATE_FILE", message: "该文件已导入（测试重复批次）",
+        details: { existing_batch_id: "batch-existing" },
+      } },
+    });
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ImportUploadButton source="manual_style_sku" onUploaded={onUploaded} />
+      </QueryClientProvider>,
+    );
+    fireEvent.change(container.querySelector('input[type="file"]')!, {
+      target: { files: [new File(["data"], "商品.xlsx")] },
+    });
+    expect(await screen.findByText("该文件已导入（测试重复批次）")).toBeTruthy();
+    expect(onUploaded).not.toHaveBeenCalled();
   });
 });
 
