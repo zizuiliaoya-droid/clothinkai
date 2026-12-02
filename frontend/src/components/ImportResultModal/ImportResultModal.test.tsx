@@ -77,3 +77,9 @@ it("失败原因为空时明确提示，成功补空行保留提示和补空明�
   expect(screen.getByText(/SKU-1：/)).toBeTruthy();
   expect(screen.getByText("仅补空")).toBeTruthy();
 });
+
+it("旧批次零行失败且未存摘要时仍明确告知未读到数据", async () => {
+  show([]);
+  expect(await screen.findByText("未读取到有效数据。请检查工作表和表头，或到导入记录查看并重试。")).toBeTruthy();
+  expect(screen.getByText("批次处理失败原因")).toBeTruthy();
+});

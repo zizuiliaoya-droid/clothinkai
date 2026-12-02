@@ -241,12 +241,12 @@ export function ImportResultModal({ open, batchId, onClose, onComplete }: Import
               message={`本批次还有 ${batch.pending_conflicts} 条冲突待处理（冲突的对象没有被改动）`}
             />
           )}
-          {batch.error_summary && (
+          {(batch.error_summary || (batch.status === "failed" && batch.total_rows === 0)) && (
             <Alert
               type="error"
               showIcon
               message="批次处理失败原因"
-              description={batch.error_summary}
+              description={batch.error_summary || "未读取到有效数据。请检查工作表和表头，或到导入记录查看并重试。"}
             />
           )}
           {batch.failed > 0 && (
