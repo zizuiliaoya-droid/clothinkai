@@ -30,21 +30,41 @@ beforeEach(() => {
 });
 afterEach(() => {cleanup(); clients.splice(0).forEach(c => c.clear());});
 
-it("本人输入微信并选主账号完成认领，接口不给原微信也可操作", async () => {
+it("本人填写微信并选主账号直接认领，无需原登记微信或主管审核", async () => {
   show();
-  fireEvent.change(screen.getByLabelText("博主甲的登记微信"), {target: {value: " wx-original "}});
+  expect(screen.getByText("填写博主微信即可认领，无需主管审核；已有微信不会被替换。")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("博主甲的微信"), {target: {value: " wx-entered "}});
   fireEvent.mouseDown(screen.getByRole("combobox", {name: "认领工作微信"}));
   fireEvent.click(await screen.findByText("工作一号"));
-  fireEvent.click(screen.getByRole("button", {name: "验证并认领"}));
-  await waitFor(() => expect(api.selfClaim).toHaveBeenCalledWith([{blogger_id: "b1", wechat: "wx-original", work_wechat_id: "w1"}]));
+  fireEvent.click(screen.getByRole("button", {name: "填写并认领"}));
+  await waitFor(() => expect(api.selfClaim).toHaveBeenCalledWith([{blogger_id: "b1", wechat: "wx-entered", work_wechat_id: "w1"}]));
   expect(await screen.findByText("博主甲：认领成功")).toBeTruthy();
+  expect(screen.queryByText(/未通过.*主管/)).toBeNull();
+});
+
+it("空白微信或未选主账号不能提交，停用工作微信不可选", async () => {
+  api.listWorkWechats.mockResolvedValue({items: [
+    {id: "w1", value: "工作一号", is_active: true},
+    {id: "w2", value: "停用账号", is_active: false},
+  ], can_manage: false});
+  show();
+  const submit = screen.getByRole("button", {name: "填写并认领"}) as HTMLButtonElement;
+  fireEvent.change(screen.getByLabelText("博主甲的微信"), {target: {value: "wx-entered"}});
+  expect(submit.disabled).toBe(true);
+  fireEvent.mouseDown(screen.getByRole("combobox", {name: "认领工作微信"}));
+  fireEvent.click(await screen.findByText("工作一号"));
+  expect(screen.queryByText("停用账号")).toBeNull();
+  fireEvent.change(screen.getByLabelText("博主甲的微信"), {target: {value: "   "}});
+  expect(submit.disabled).toBe(true);
+  fireEvent.click(submit);
+  expect(api.selfClaim).not.toHaveBeenCalled();
 });
 
 it("支持会话不出现认领或分配写入口", async () => {
   mode.readonly = true;
   show();
   await waitFor(() => expect(api.listClaims).toHaveBeenCalled());
-  expect(screen.queryByRole("button", {name: "验证并认领"})).toBeNull();
+  expect(screen.queryByRole("button", {name: "填写并认领"})).toBeNull();
   expect(screen.queryByRole("button", {name: "追加分配"})).toBeNull();
   expect(api.selfClaim).not.toHaveBeenCalled();
 });

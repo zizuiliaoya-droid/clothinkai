@@ -29,12 +29,13 @@ export function BloggerClaimsModal({targets, onClose}: {targets: Blogger[]; onCl
       <Select aria-label="认领工作微信" placeholder="选择本次使用的主工作微信" value={workId} onChange={setWorkId} options={workOptions} style={{width: "100%"}} />
       {!workOptions.length && <Typography.Text type="secondary">暂无启用账号，请主管在“工作微信”中新增。</Typography.Text>}
       {canSelf && <>
-        {targets.map(t => <Input key={t.id} aria-label={`${t.nickname}的登记微信`} placeholder={`${t.nickname}：输入原登记微信以验证认领`} maxLength={64} value={wechats[t.id] ?? ""} onChange={e => setWechats(v => ({...v, [t.id]: e.target.value}))} />)}
+        <Typography.Text type="secondary">填写博主微信即可认领，无需主管审核；已有微信不会被替换。</Typography.Text>
+        {targets.map(t => <Input key={t.id} aria-label={`${t.nickname}的微信`} placeholder={`${t.nickname}：填写博主微信`} maxLength={64} value={wechats[t.id] ?? ""} onChange={e => setWechats(v => ({...v, [t.id]: e.target.value}))} />)}
         <Button disabled={!workId || targets.some(t => !wechats[t.id]?.trim())} loading={action.isPending} onClick={() => action.mutate(async () => {
           const rows = await selfClaim(targets.map(t => ({blogger_id: t.id, wechat: wechats[t.id].trim(), work_wechat_id: workId!})));
-          setResult(rows.map(r => `${targets.find(t => t.id === r.blogger_id)?.nickname}：${r.status === "claimed" ? "认领成功" : r.status === "already_claimed" ? "已认领" : "未通过，请联系主管"}`).join("；"));
+          setResult(rows.map(r => `${targets.find(t => t.id === r.blogger_id)?.nickname}：${r.status === "claimed" ? "认领成功" : r.status === "already_claimed" ? "已认领" : "请填写博主微信后重试"}`).join("；"));
           setWechats({});
-        })}>验证并认领</Button>
+        })}>填写并认领</Button>
       </>}
       {manage && <Space wrap>
         <Select aria-label="分配给PR" placeholder="选择接收 PR" value={prId} onChange={setPrId} options={(prs.data ?? []).map(p => ({value: p.id, label: p.name}))} style={{width: 210}} />

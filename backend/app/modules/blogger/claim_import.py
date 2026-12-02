@@ -41,11 +41,11 @@ async def prepare_claim_import(
         batch = await session.get(ImportBatch, ctx.batch_id) if ctx.batch_id else None
         if blogger.id in access.claimed_ids:
             warnings.append("认领：已认领")
-        elif parsed.get("wechat") and batch and batch.claim_work_wechat_id:
+        elif str(parsed.get("wechat") or "").strip() and batch and batch.claim_work_wechat_id:
             result = await BloggerClaimService(session).self_claim(
                 blogger.id, str(parsed["wechat"]), batch.claim_work_wechat_id, user
             )
-            warnings.append("认领：成功" if result == "claimed" else "认领：未通过，请联系主管分配")
+            warnings.append("认领：成功" if result == "claimed" else "认领：已认领")
             access = await load_blogger_access(session, user, [blogger.id])
         else:
             warnings.append("认领：待单独认领或主管分配")

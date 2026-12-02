@@ -13,7 +13,7 @@ from app.core.exceptions import (
     ValidationError,
 )
 from app.core.tenancy import tenant_id_ctx
-from app.modules.auth.models import Permission, UserPermissionOverride
+from app.modules.auth.models import AuditLog, Permission, UserPermissionOverride
 from app.modules.blogger.claim_access import ensure_new_cooperation_allowed
 from app.modules.blogger.claim_import import prepare_claim_import
 from app.modules.blogger.claim_models import BloggerClaim
@@ -93,30 +93,94 @@ async def work(session, tenant):
 
 
 @pytest.mark.usefixtures("tenant_ctx")
-async def test_nonexclusive_idempotent_claim_and_original_wechat_check(
+async def test_nonexclusive_idempotent_self_claim_preserves_existing_wechat(
     session, tenant_a, flow_users, blogger_factory
 ):
     tenant_a.blogger_claims_enabled_at = datetime.now(UTC)
     b = await blogger_factory.blogger(wechat=" wx-original ")
     w = await work(session, tenant_a)
     svc = BloggerClaimService(session)
-    assert await svc.self_claim(b.id, "wrong", w.id, flow_users.pr) == "not_verified"
     with pytest.raises(FieldPermissionDenied):
         await BloggerService(session).update_blogger(
             b.id, BloggerUpdate(wechat="mine"), flow_users.pr
         )
     assert b.wechat == " wx-original "
-    assert await svc.self_claim(b.id, "wx-original", w.id, flow_users.pr) == "claimed"
-    assert await svc.self_claim(b.id, "wx-original", w.id, flow_users.pr2) == "claimed"
+    assert await svc.self_claim(b.id, "wx-entered", w.id, flow_users.pr) == "claimed"
+    assert await svc.self_claim(b.id, "another-wechat", w.id, flow_users.pr2) == "claimed"
     assert await svc.self_claim(b.id, "ignored", w.id, flow_users.pr) == "already_claimed"
+    assert b.wechat == " wx-original "
     assert (
         await session.scalar(
             select(func.count()).select_from(BloggerClaim).where(BloggerClaim.blogger_id == b.id)
         )
         == 2
     )
-    b2 = await blogger_factory.blogger(wechat=None)
-    assert await svc.self_claim(b2.id, " ", w.id, flow_users.pr) == "not_verified"
+    rows = await svc.list_claims(b.id, flow_users.pr_manager)
+    assert {r.method for r in rows} == {"self_claim"}
+    logs = (await session.scalars(select(AuditLog).where(AuditLog.resource_id == str(b.id)))).all()
+    assert [log.action for log in logs] == ["blogger.claim", "blogger.claim"]
+
+
+@pytest.mark.usefixtures("tenant_ctx")
+@pytest.mark.parametrize("original", [None, "   "])
+@pytest.mark.parametrize("deny_write", [False, True])
+async def test_self_claim_fills_empty_wechat_only_when_writable(
+    session, tenant_a, flow_users, blogger_factory, original, deny_write
+):
+    tenant_a.blogger_claims_enabled_at = datetime.now(UTC)
+    b = await blogger_factory.blogger(wechat=original)
+    w = await work(session, tenant_a)
+    if deny_write:
+        permission = await session.scalar(
+            select(Permission).where(Permission.scope == "field.blogger.wechat:write")
+        )
+        assert permission is not None
+        session.add(
+            UserPermissionOverride(
+                tenant_id=tenant_a.id,
+                user_id=flow_users.pr.id,
+                permission_id=permission.id,
+                effect="revoke",
+            )
+        )
+        await session.flush()
+
+    svc = BloggerClaimService(session)
+    assert await svc.self_claim(b.id, "  wx-entered  ", w.id, flow_users.pr) == "claimed"
+    assert await svc.self_claim(b.id, "wx-repeat", w.id, flow_users.pr) == "already_claimed"
+    await session.flush()
+    await session.refresh(b)
+    assert b.wechat == (original if deny_write else "wx-entered")
+    assert len(await svc.list_claims(b.id, flow_users.pr_manager)) == 1
+    logs = (await session.scalars(select(AuditLog).where(AuditLog.resource_id == str(b.id)))).all()
+    assert len([log for log in logs if log.action == "blogger.claim"]) == 1
+    updates = [log for log in logs if log.action == "blogger.update"]
+    assert len(updates) == (0 if deny_write else 1)
+    if updates:
+        assert updates[0].before is None
+        assert updates[0].after == {"wechat_changed": True}
+    assert all("wx-entered" not in str(log.after) for log in logs)
+
+
+@pytest.mark.usefixtures("tenant_ctx")
+async def test_self_claim_requires_wechat_enabled_work_account_and_permission(
+    session, tenant_a, flow_users, blogger_factory
+):
+    b = await blogger_factory.blogger(wechat=None)
+    w = await work(session, tenant_a)
+    svc = BloggerClaimService(session)
+    with pytest.raises(ValidationError, match="请填写博主微信"):
+        await svc.self_claim(b.id, " \t ", w.id, flow_users.pr)
+    w.is_active = False
+    await session.flush()
+    with pytest.raises(ValidationError, match="启用的工作微信"):
+        await svc.self_claim(b.id, "wx-entered", w.id, flow_users.pr)
+    w.is_active = True
+    await session.flush()
+    with pytest.raises(PermissionDeniedError, match="本人认领权限"):
+        await svc.self_claim(b.id, "wx-entered", w.id, flow_users.finance)
+    assert b.wechat is None
+    assert await svc.list_claims(b.id, flow_users.pr_manager) == []
 
 
 @pytest.mark.usefixtures("tenant_ctx")
@@ -202,6 +266,10 @@ async def test_cross_tenant_blogger_pr_and_work_rejected(
         await svc.assign(own.id, other_pr.id, own_work.id, flow_users.pr_manager)
     with pytest.raises(ValidationError):
         await svc.assign(own.id, flow_users.pr.id, other_work.id, flow_users.pr_manager)
+    with pytest.raises(ResourceNotFoundError):
+        await svc.self_claim(other.id, "wx-entered", own_work.id, flow_users.pr)
+    with pytest.raises(ValidationError):
+        await svc.self_claim(own.id, "wx-entered", other_work.id, flow_users.pr)
 
 
 @pytest.mark.usefixtures("tenant_ctx")
