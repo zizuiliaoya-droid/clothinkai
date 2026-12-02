@@ -453,7 +453,7 @@ class ImportService:
         page: int,
         page_size: int,
     ) -> tuple[list[ImportJobNoteItem], int]:
-        """批次里有提示或补空的行（只有字段名与提示文案，不含任何值）；批次不可见 → 404。"""
+        """失败或有附加明细的行；失败原因复用 runner 的安全文案，不返回原始数据。"""
         batch = await self.get_batch(batch_id, user, perms)
         jobs, total = await self._job_repo.list_with_notes(batch.id, page=page, page_size=page_size)
         items: list[ImportJobNoteItem] = []
@@ -463,6 +463,7 @@ class ImportService:
                 ImportJobNoteItem(
                     row_number=job.row_number,
                     status=job.status,
+                    error_detail=job.error_detail if job.status == "failed" else None,
                     warnings=[str(w) for w in notes.get("warnings") or []],
                     filled=[ImportJobFilledItem(**f) for f in notes.get("filled") or []],
                     image=ImportJobImageNote(**notes["image"]) if notes.get("image") else None,

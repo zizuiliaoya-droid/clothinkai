@@ -16,7 +16,7 @@ from datetime import date, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import String, func, literal_column, select, update
+from sqlalchemy import String, func, literal_column, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.importer.models import FieldMapping, ImportBatch, ImportJob
@@ -184,8 +184,11 @@ class ImportJobRepository:
     async def list_with_notes(
         self, batch_id: UUID, *, page: int, page_size: int
     ) -> tuple[Sequence[ImportJob], int]:
-        """有提示或补空明细的行（notes 两样都空时 runner 写 NULL，8a-6）。"""
-        where = (ImportJob.batch_id == batch_id, ImportJob.notes.is_not(None))
+        """有提示、补空、主图结果或导入失败的行。失败原因独立于 notes 存储。"""
+        where = (
+            ImportJob.batch_id == batch_id,
+            or_(ImportJob.notes.is_not(None), ImportJob.status == "failed"),
+        )
         total = int(
             (
                 await self._session.execute(

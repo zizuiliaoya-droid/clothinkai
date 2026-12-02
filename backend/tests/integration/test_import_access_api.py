@@ -440,7 +440,84 @@ class TestConflictAccessHttp:
             assert [i["row_number"] for i in body["items"]] == [2, 3]
             assert body["items"][0]["filled"][0]["fields"] == ["base_price"]
             assert body["items"][1]["warnings"] == ["冲突提示"]
+            assert all(item["error_detail"] is None for item in body["items"])
             assert (await c.get(f"/api/imports/batches/{qn_batch.id}/notes")).status_code == 404
+
+    async def test_failed_rows_without_notes_include_error_details(
+        self,
+        as_role: Any,
+        session: AsyncSession,
+        tenant_a: Any,
+        tenant_b: Any,
+        import_batch_factory: Any,
+    ) -> None:
+        """六行失败、仅两行有主图结果时，分页仍包含全部失败原因且不暴露原始数据。"""
+        from app.modules.importer.models import ImportJob
+
+        batch = await import_batch_factory.batch(
+            source=STYLE_SKU, status="failed", total_rows=6, failed=6
+        )
+        other_batch = await import_batch_factory.batch(source=STYLE_SKU, status="failed")
+        foreign_batch = await import_batch_factory.batch(
+            tenant=tenant_b, source=STYLE_SKU, status="failed"
+        )
+        reason = "RowValidationError: 商品编码为必填项"
+        for row_number in range(1, 7):
+            notes = None
+            if row_number in {1, 4}:
+                notes = {
+                    "image": {
+                        "status": "skipped",
+                        "style_code": "TEST-A" if row_number == 1 else "TEST-B",
+                        "reason": "未找到款式",
+                    }
+                }
+            session.add(
+                ImportJob(
+                    tenant_id=tenant_a.id,
+                    batch_id=batch.id,
+                    row_number=row_number,
+                    status="failed",
+                    error_detail=reason,
+                    raw_data={"采购价": "private-cost-value"},
+                    notes=notes,
+                )
+            )
+        session.add(
+            ImportJob(
+                tenant_id=tenant_a.id,
+                batch_id=other_batch.id,
+                row_number=1,
+                status="failed",
+                error_detail="other-batch-error",
+                raw_data={},
+            )
+        )
+        await session.flush()
+        await as_role("merchandiser")
+        async with _client() as c:
+            pages = []
+            for page in (1, 2):
+                resp = await c.get(
+                    f"/api/imports/batches/{batch.id}/notes",
+                    params={"page": page, "page_size": 3},
+                )
+                assert resp.status_code == 200, resp.text
+                body = resp.json()
+                assert body["total"] == 6
+                assert len(body["items"]) == 3
+                assert "private-cost-value" not in resp.text
+                assert "other-batch-error" not in resp.text
+                pages.extend(body["items"])
+            assert [item["row_number"] for item in pages] == list(range(1, 7))
+            assert all(item["status"] == "failed" for item in pages)
+            assert all(item["error_detail"] == reason for item in pages)
+            assert all("raw_data" not in item for item in pages)
+            assert [item["row_number"] for item in pages if item["image"]] == [1, 4]
+            assert all(item["warnings"] == [] and item["filled"] == [] for item in pages)
+            assert (
+                await c.get(f"/api/imports/batches/{foreign_batch.id}/notes")
+            ).status_code == 404
 
 
 def _all_calls(dependant: Dependant) -> set[Any]:
