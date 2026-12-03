@@ -217,6 +217,7 @@ async def test_negotiation_kwargs_applied(ctx: dict[str, Any], session: Any) -> 
 
     from app.modules.negotiation.models import Negotiation, NegotiationItem
     from app.modules.product.goods_models import GoodsMain
+    from app.modules.product.platform_product_models import PlatformProduct
 
     pf, users = ctx["product_factory"], ctx["factory"]
     style, style2 = ctx["style"], await pf.style()
@@ -225,6 +226,16 @@ async def test_negotiation_kwargs_applied(ctx: dict[str, Any], session: Any) -> 
         tenant_id=ctx["tenant_a"].id, goods_code=f"G{uuid4().hex[:8]}", goods_title="商品甲"
     )
     session.add(goods)
+    await session.flush()
+    sales_link = PlatformProduct(
+        tenant_id=ctx["tenant_a"].id,
+        goods_main_id=goods.id,
+        style_id=style.id,
+        platform="千牛",
+        platform_id=f"factory-{uuid4().hex}",
+        channel="普通",
+    )
+    session.add(sales_link)
     await session.flush()
     manager = await users.user(ctx["tenant_a"])
     boss = await users.user(ctx["tenant_a"])
@@ -236,6 +247,7 @@ async def test_negotiation_kwargs_applied(ctx: dict[str, Any], session: Any) -> 
         "created_at": at,
         "updated_at": at,
         "goods_main_id": goods.id,
+        "sales_platform_product_id": sales_link.id,
         "pr_id": other_pr.id,
         "promotion_id": None,
         "line_id": uuid4(),

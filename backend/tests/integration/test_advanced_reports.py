@@ -916,7 +916,7 @@ class TestProduction:
         blogger_factory: Any,
         promotion_factory: Any,
     ) -> None:
-        """套装：两款共用一条链接 → 报表一行，销售额算一次，成员推广费求和。
+        """两份明确选择套装的合作共用销售链接：销售额算一次，各份费用求和。
 
         这是按商品聚合的核心价值。按款式聚合时同一条链接的销售额会被两个款式
         各算一遍（总额翻倍），而套装本来只卖出了那么多。
@@ -939,10 +939,12 @@ class TestProduction:
                 refund="100.00",
                 add_cart=30,
             )
-            # 两个成员款式各有一笔已发布推广，套装的站外花费应当是两者之和。
+            # 两份合作明确选择套装及销售目标，不能仅从主款式成员身份反推套装。
             for style in (top, skirt):
                 await promotion_factory.promotion(
                     style=style,
+                    goods_main_id=suit.id,
+                    sales_platform_product_id=pp.id,
                     blogger=blogger,
                     pr=pr,
                     cooperation_date=day,
@@ -962,7 +964,7 @@ class TestProduction:
             assert row.pay_amount == Decimal("2000.00")
             assert row.refund_amount == Decimal("100.00")
             assert row.add_cart_count == 30
-            # 站外推广费 = 两个成员款式之和
+            # 站外推广费 = 两份独立合作之和
             assert row.promo_cost == Decimal("600.00")
 
             trend = await ProductionService(session).get_trend(tenant_a.id, suit.id, (day, day))
