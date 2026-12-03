@@ -122,6 +122,7 @@ _DEFAULT_COLUMNS: list[dict[str, Any]] = [
     {"source_col": "合作历史", "target_field": "cooperation_history", "type": "str"},
     {"source_col": "备注", "target_field": "remark", "type": "str"},
     {"source_col": "主页链接", "target_field": "homepage_url", "type": "str"},
+    {"source_col": "抖音后台主页", "target_field": "douyin_creator_url", "type": "str"},
     {"source_col": "网页ID", "target_field": "web_id", "type": "str"},
 ]
 
@@ -183,6 +184,10 @@ def effective_blogger_columns(mapping: FieldMapping | None) -> list[dict[str, An
         result.append({**column, "source_col": standard["source_col"], "aliases": list(aliases)})
     if not any(c["target_field"] == "platform" for c in result):
         result.append(dict(identity["platform"]))
+    if not any(c["target_field"] == "douyin_creator_url" for c in result):
+        result.append(
+            next(dict(c) for c in _DEFAULT_COLUMNS if c["target_field"] == "douyin_creator_url")
+        )
     return result
 
 
@@ -513,6 +518,19 @@ class BloggerImportAdapter:
             except APPLIER_VALUE_ERRORS as exc:
                 warnings.append(f"主页链接 的值不合法（{invalid_reason(exc)}），未写入")
                 prepared["homepage_url"] = None
+        creator_url = prepared.get("douyin_creator_url")
+        if creator_url is not None:
+            if prepared.get("platform") != "抖音":
+                warnings.append("抖音后台主页仅适用于抖音账号，未写入")
+                prepared["douyin_creator_url"] = None
+            else:
+                try:
+                    prepared["douyin_creator_url"] = APPLIER.check(
+                        "douyin_creator_url", creator_url
+                    )
+                except APPLIER_VALUE_ERRORS as exc:
+                    warnings.append(f"抖音后台主页的值不合法（{invalid_reason(exc)}），未写入")
+                    prepared["douyin_creator_url"] = None
         tags = prepared.get("category_tags")
         if tags:
             allowed = await BloggerTagDictService(session).active_values(ctx.tenant_id, tags)
@@ -576,6 +594,7 @@ class BloggerImportAdapter:
             "remark": parsed.get("remark"),
             "web_id": parsed.get("web_id"),
             "homepage_url": parsed.get("homepage_url"),
+            "douyin_creator_url": parsed.get("douyin_creator_url"),
             **self._insert_extra(parsed),
         }
         blogger = Blogger(tenant_id=ctx.tenant_id, **values)

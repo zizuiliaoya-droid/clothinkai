@@ -83,6 +83,7 @@ class Blogger(TenantScopedModel):
     web_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # 8b-4：博主主页链接（只收 http / https）
     homepage_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    douyin_creator_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     # 8b：平台统计（灰豚抖音博主库的点赞 / 互动等，带原文）；None 存成 SQL NULL
     platform_metrics: Mapped[dict | None] = mapped_column(
         JSONB(none_as_null=True),  # type: ignore[no-untyped-call]

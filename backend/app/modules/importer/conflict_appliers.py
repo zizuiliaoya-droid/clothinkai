@@ -194,6 +194,7 @@ class BloggerApplier:
         _blogger_spec("remark", "备注", ValueKind.TEXT),
         _blogger_spec("web_id", "网页ID", ValueKind.TEXT),
         _blogger_spec("homepage_url", "主页链接", ValueKind.TEXT),
+        _blogger_spec("douyin_creator_url", "抖音后台主页", ValueKind.TEXT),
         _blogger_spec("quote_note", "报价备注", ValueKind.TEXT, sensitive=("blogger", "quote")),
     )
     # 文本字段的长度上限（None = Text 不限长）
@@ -228,7 +229,7 @@ class BloggerApplier:
             raise ApplierValueError(name, "不能为空")
         if name in self._TEXT_LIMITS:
             return _text(name, value, max_len=self._TEXT_LIMITS[name], required=name == "nickname")
-        if name == "homepage_url":
+        if name in {"homepage_url", "douyin_creator_url"}:
             if not isinstance(value, str):
                 raise ApplierValueError(name, GENERIC_INVALID_REASON)
             try:
@@ -265,6 +266,8 @@ class BloggerApplier:
     async def apply(
         self, session: AsyncSession, obj: Any, values: dict[str, Any]
     ) -> dict[str, tuple[Any, Any]]:
+        if values.get("douyin_creator_url") and obj.platform != "抖音":
+            raise ApplierValueError("douyin_creator_url", "抖音后台主页仅适用于抖音账号")
         specs = spec_map(self)
         changes: dict[str, tuple[Any, Any]] = {}
         for name, new in values.items():

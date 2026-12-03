@@ -4,6 +4,11 @@ export interface ColumnPreference { order: string[]; hidden: string[] }
 export interface ColumnOption { key: string; label: string }
 export const DEFAULT_COLUMN_PREFERENCE: ColumnPreference = { order: [], hidden: ["like_count", "return_waybill"] };
 
+/** 合作博主是关键识别信息；仅纠正这一项旧隐藏偏好。 */
+export function promotionColumnPreference(preference: ColumnPreference): ColumnPreference {
+  return { ...preference, hidden: preference.hidden.filter(key => key !== "blogger") };
+}
+
 export async function getPromotionColumnPreference(): Promise<ColumnPreference> {
   return (await apiClient.get<ColumnPreference>("/api/preferences/columns/promotion_list")).data;
 }
@@ -18,6 +23,7 @@ export function orderedColumnKeys(available: readonly string[], preference: Colu
 }
 
 export function visibleColumnKeys(available: readonly string[], preference: ColumnPreference): string[] {
+  preference = promotionColumnPreference(preference);
   const ordered = orderedColumnKeys(available, preference);
   const visible = ordered.filter((key) => !preference.hidden.includes(key));
   return visible.length ? visible : ordered.slice(0, 1);

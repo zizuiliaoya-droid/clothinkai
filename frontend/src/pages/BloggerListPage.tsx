@@ -40,6 +40,7 @@ import type {
 import { extractErrorMessage } from "@/services/apiClient";
 import { ImportUploadButton } from "@/components/ImportUploadButton";
 import { BloggerLegacyMetrics } from "@/features/blogger/BloggerLegacyMetrics";
+import { DouyinCreatorField } from "@/features/blogger/DouyinCreatorField";
 import { BloggerHoverCard } from "@/components/BloggerHoverCard/BloggerHoverCard";
 import { PLATFORMS } from "@/features/common/platforms";
 import { BloggerClaimsModal } from "@/features/blogger/BloggerClaimsModal";
@@ -69,6 +70,7 @@ export function BloggerListPage() {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Blogger | null>(null);
   const [form] = Form.useForm<BloggerCreate>();
+  const editingPlatform = Form.useWatch("platform", form);
   const [tagDictOpen, setTagDictOpen] = useState(false);
   const [workOpen, setWorkOpen] = useState(false);
   const [accountTarget, setAccountTarget] = useState<Blogger | null>(null);
@@ -115,7 +117,7 @@ export function BloggerListPage() {
       setOpen(false);
       setEditing(null);
       form.resetFields();
-      void qc.invalidateQueries({ queryKey: ["bloggers"] });
+      for (const key of ["bloggers", "blogger-card-basic", "blogger-account-group"]) void qc.invalidateQueries({ queryKey: [key] });
     },
     onError: (err) => {
       const errors = bloggerValidationErrors(err);
@@ -129,7 +131,7 @@ export function BloggerListPage() {
       record.is_active ? disableBlogger(record.id) : restoreBlogger(record.id),
     onSuccess: () => {
       message.success("操作成功");
-      void qc.invalidateQueries({ queryKey: ["bloggers"] });
+      for (const key of ["bloggers", "blogger-card-basic", "blogger-account-group"]) void qc.invalidateQueries({ queryKey: [key] });
     },
     onError: (err) => message.error(extractErrorMessage(err)),
   });
@@ -388,7 +390,7 @@ export function BloggerListPage() {
         <Form
           form={form}
           layout="vertical"
-          onFinish={(v) => saveMutation.mutate(v)}
+          onFinish={(v) => saveMutation.mutate({ ...v, ...(v.platform !== "抖音" ? { douyin_creator_url: null } : {}) })}
           style={{ marginTop: 16 }}
           initialValues={{ platform: "抖音" }}
         >
@@ -436,6 +438,7 @@ export function BloggerListPage() {
               }
             }} />
           </Form.Item>
+          <DouyinCreatorField platform={editingPlatform} />
           <Space size="large">
             <Form.Item name="level" label="等级">
               <Select
@@ -450,6 +453,7 @@ export function BloggerListPage() {
             <Form.Item name="platform" label="平台">
               <Select
                 style={{ width: 140 }}
+                onChange={() => form.setFieldValue("douyin_creator_url", null)}
                 options={PLATFORMS.map((p) => ({ label: p, value: p }))}
               />
             </Form.Item>

@@ -89,13 +89,14 @@ def test_active_blogger_identity_headers_are_generic_with_required_platform() ->
         },
     )
     workbook = load_workbook(io.BytesIO(build_import_template("manual_blogger", mapping)))
-    assert [c.value for c in workbook.active[1]] == ["账号", "博主昵称", "平台"]
+    assert [c.value for c in workbook.active[1]] == ["账号", "博主昵称", "平台", "抖音后台主页"]
     workbook.active.append(["account_1", "昵称1", "抖音"])
     output = io.BytesIO()
     workbook.save(output)
     workbook.close()
     parsed = BloggerImportAdapter().parse_row(_parse_xlsx(output.getvalue())[0][1], mapping)
     assert BloggerImportAdapter().validate(parsed) == []
+    assert parsed["douyin_creator_url"] is None
 
 
 def test_invalid_mapping_does_not_download_an_unusable_template() -> None:

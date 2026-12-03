@@ -1,3 +1,6 @@
+import { CooperationAccountLinks } from "@/features/blogger/CooperationAccountLinks";
+import type { AccountSnapshot } from "@/features/blogger/accounts";
+import { safeHomepageUrl } from "@/features/blogger/display";
 import { formatMoney } from "@/utils/money";
 import { useState } from "react";
 import {
@@ -49,18 +52,22 @@ const publishColor: Record<string, string> = {
  * 下半部分是历史复盘（PRD 改动 4）：跨单据沉淀在博主档案里，不随单据关闭丢失。
  * 只展示主管确认过的 —— 没过确认的是草稿，会误导下次选博主的人。
  *
- * 只在真正 hover 时才发请求（``enabled: open``），列表里几十个博主不会一次打几十个接口。
+ * 只在点击或悬停展开时发请求（``enabled: open``），列表不会预先逐行加载。
  */
 export function BloggerHoverCard({
   bloggerId,
   bloggerName,
   blogger,
+  accountSnapshot,
+  hideHistoryMetrics = false,
   children,
   limit = 5,
 }: {
   bloggerId: string;
   bloggerName?: string | null;
   blogger?: Blogger;
+  accountSnapshot?: AccountSnapshot | null;
+  hideHistoryMetrics?: boolean;
   children: ReactNode;
   limit?: number;
 }) {
@@ -165,7 +172,9 @@ export function BloggerHoverCard({
   const content = (
     <div style={{ width: "min(560px, calc(100vw - 48px))" }}>
       {blogger && <BloggerLegacyMetrics blogger={blogger} />}
-      <BloggerWorks bloggerId={bloggerId} enabled={open} />
+      <CooperationAccountLinks bloggerId={bloggerId} accounts={accountSnapshot?.accounts} primaryId={accountSnapshot?.primary_account_id} enabled={open} />
+      <Divider style={{ margin: "12px 0" }} />
+      <BloggerWorks bloggerId={bloggerId} enabled={open} showBasic={false} />
       <BloggerAudience bloggerId={bloggerId} enabled={open} />
       <Divider style={{ margin: "12px 0" }} />
       <Typography.Text strong>历史合作款式</Typography.Text>
@@ -184,8 +193,8 @@ export function BloggerHoverCard({
             rowKey="promotion_id"
             size="small"
             pagination={false}
-            columns={columns}
-            scroll={{ x: 560 }}
+            columns={hideHistoryMetrics ? columns.filter(column => !("dataIndex" in column) || !["like_count", "cpl"].includes(String(column.dataIndex))) : columns}
+            scroll={{ x: hideHistoryMetrics ? 380 : 560 }}
             dataSource={data?.items ?? []}
           />
         )}
@@ -230,6 +239,13 @@ export function BloggerHoverCard({
                   <Typography.Text style={{ whiteSpace: "pre-wrap" }}>
                     {r.content}
                   </Typography.Text>
+                  {r.publish_links_source === "current" && <Typography.Text type="secondary">当前登记链接</Typography.Text>}
+                  {r.publish_links?.some(link => safeHomepageUrl(link.publish_url))
+                    ? r.publish_links.filter(link => safeHomepageUrl(link.publish_url)).map((link, index) => <a key={`${link.account_id ?? link.platform}-${index}`}
+                      href={safeHomepageUrl(link.publish_url)!} target="_blank" rel="noopener noreferrer">
+                      {link.platform}发文 · {link.nickname || link.account || "账号"}{link.account && link.nickname ? `（${link.account}）` : ""}
+                    </a>)
+                    : <Typography.Text type="secondary">发文链接未登记</Typography.Text>}
                 </Space>
               ),
             }))}
@@ -243,7 +259,7 @@ export function BloggerHoverCard({
     <Popover
       content={content}
       title={bloggerName ?? undefined}
-      trigger="hover"
+      trigger={["hover", "click"]}
       placement="rightTop"
       open={open}
       onOpenChange={setOpen}

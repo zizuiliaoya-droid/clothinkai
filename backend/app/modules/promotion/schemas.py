@@ -433,6 +433,15 @@ class PromotionAmountLogResponse(BaseModel):
     created_at: datetime
 
 
+class RetrospectivePublishLink(BaseModel):
+    account_id: UUID | None = None
+    platform: str
+    account: str | None = None
+    nickname: str | None = None
+    is_primary: bool = False
+    publish_url: str
+
+
 class RetrospectiveResponse(BaseModel):
     """一条复盘记录。"""
 
@@ -442,6 +451,8 @@ class RetrospectiveResponse(BaseModel):
     blogger_id: UUID
     promotion_id: UUID
     promotion_internal_code: str | None = None
+    publish_links: list[RetrospectivePublishLink] = Field(default_factory=list)
+    publish_links_source: Literal["snapshot", "current", "missing"] = "missing"
     style_code: str | None = None
     content: str
     created_by: UUID | None = None

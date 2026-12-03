@@ -197,6 +197,8 @@ class AccountGroupService:
                     platform=b.platform,
                     account=b.xiaohongshu_id,
                     nickname=b.nickname,
+                    homepage_url=b.homepage_url,
+                    douyin_creator_url=b.douyin_creator_url,
                     available_for_new_cooperation=b.is_active
                     and row_contact_allowed(access, b.id)
                     and not access.readonly,

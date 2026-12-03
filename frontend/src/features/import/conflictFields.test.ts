@@ -24,6 +24,7 @@ describe("conflictFieldOptions", () => {
         "remark",
         "web_id",
         "homepage_url",
+        "douyin_creator_url",
       ].sort()
     );
     expect(CONFLICT_FIELD_LABELS.manual_blogger.quote).toBe("报价");
@@ -38,7 +39,7 @@ describe("conflictFieldOptions", () => {
     const manual = conflictFieldOptions("manual_blogger");
     expect(douyin.filter((o) => o.value !== "quote_note")).toEqual(manual);
     expect(douyin.map((o) => o.value)).toContain("quote_note");
-    expect(douyin).toHaveLength(15);
+    expect(douyin).toHaveLength(16);
     expect(CONFLICT_FIELD_LABELS.huitun_douyin.quote_note).toBe("报价备注");
   });
 

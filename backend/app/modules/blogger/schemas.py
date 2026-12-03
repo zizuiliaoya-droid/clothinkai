@@ -12,7 +12,7 @@ from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.modules.blogger.enums import BloggerType, GenderTarget, Platform
 
@@ -76,6 +76,7 @@ class BloggerBase(BaseModel):
     # 8b：抖音「网页ID」、博主主页链接（http / https）、报价备注（权限同报价）
     web_id: str | None = Field(default=None, max_length=64)
     homepage_url: str | None = None
+    douyin_creator_url: str | None = None
     quote_note: str | None = Field(default=None, max_length=500)
 
 
@@ -94,10 +95,16 @@ class BloggerCreate(BloggerBase):
     def _blank_optional(cls, v: str | None) -> str | None:
         return _blank_to_none(v)
 
-    @field_validator("homepage_url")
+    @field_validator("homepage_url", "douyin_creator_url")
     @classmethod
     def _homepage_url(cls, v: str | None) -> str | None:
         return _validate_homepage_url(v)
+
+    @model_validator(mode="after")
+    def _creator_platform(self) -> BloggerCreate:
+        if self.douyin_creator_url and self.platform != Platform.DOUYIN:
+            raise ValueError("抖音后台主页仅适用于抖音账号")
+        return self
 
 
 class BloggerUpdate(BaseModel):
@@ -131,6 +138,7 @@ class BloggerUpdate(BaseModel):
     # 8b：可清空（空串 / null → None，按 model_fields_set 判断有没有传）
     web_id: str | None = Field(default=None, max_length=64)
     homepage_url: str | None = None
+    douyin_creator_url: str | None = None
     quote_note: str | None = Field(default=None, max_length=500)
 
     @field_validator("category_tags", "quality_tags")
@@ -143,7 +151,7 @@ class BloggerUpdate(BaseModel):
     def _blank_optional(cls, v: str | None) -> str | None:
         return _blank_to_none(v)
 
-    @field_validator("homepage_url")
+    @field_validator("homepage_url", "douyin_creator_url")
     @classmethod
     def _homepage_url(cls, v: str | None) -> str | None:
         return _validate_homepage_url(v)
@@ -198,6 +206,7 @@ class BloggerResponse(BaseModel):
     # 8b：网页ID、主页链接、平台统计（灰豚抖音，只读）、报价备注（敏感，权限同报价）
     web_id: str | None = None
     homepage_url: str | None = None
+    douyin_creator_url: str | None = None
     platform_metrics: dict | None = None
     quote_note: str | None = None
     created_at: datetime

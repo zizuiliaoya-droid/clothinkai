@@ -47,8 +47,9 @@ it("不能只填昵称创建账号；真实ID与可选主页沿用建档接口�
   expect(api.createBlogger).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText("平台账号ID"), {target: {value: "actual-account"}});
   fireEvent.change(screen.getByLabelText("账号主页（可选）"), {target: {value: "主页 https://www.douyin.com/user/real-id"}});
+  fireEvent.change(screen.getByLabelText("抖音后台主页（抖音指数）"), {target: {value: "https://creator.douyin.com/detail/real-id"}});
   fireEvent.click(screen.getByRole("button", {name: "新建并添加账号"}));
-  await waitFor(() => expect(api.createBlogger).toHaveBeenCalledWith({platform: "抖音", xiaohongshu_id: "actual-account", nickname: "同人第二账号", homepage_url: "https://www.douyin.com/user/real-id"}));
+  await waitFor(() => expect(api.createBlogger).toHaveBeenCalledWith({platform: "抖音", xiaohongshu_id: "actual-account", nickname: "同人第二账号", homepage_url: "https://www.douyin.com/user/real-id", douyin_creator_url: "https://creator.douyin.com/detail/real-id"}));
   expect(api.linkAccount).toHaveBeenCalledWith("a", "new-id");
   await waitFor(() => expect(linked).toHaveBeenCalledWith(data, "new-id"));
 });

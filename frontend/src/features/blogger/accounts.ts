@@ -1,7 +1,7 @@
 import { apiClient } from "@/services/apiClient";
 
 export interface AccountIdentity { account_id: string; platform: string; account: string; nickname: string }
-export interface AccountOption { id: string; platform: string; account: string; nickname: string; available_for_new_cooperation: boolean; unavailable_reason?: string | null }
+export interface AccountOption { id: string; platform: string; account: string; nickname: string; homepage_url?: string | null; douyin_creator_url?: string | null; available_for_new_cooperation: boolean; unavailable_reason?: string | null }
 export interface AccountSnapshot {
   version: 1;
   primary_account_id: string;

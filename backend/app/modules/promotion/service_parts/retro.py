@@ -28,6 +28,7 @@ from app.modules.promotion.models import (
     BloggerRetrospective,
     Promotion,
 )
+from app.modules.promotion.retrospective_links import current_publish_links
 from app.modules.promotion.schemas import (
     PromotionMetricsRequest,
     PromotionResponse,
@@ -256,6 +257,9 @@ class PromotionRetroMixin(PromotionServiceBase):
         )
         before = promotion.retro_status
         now, retrospective_id = _utcnow(), uuid4()
+        links = await current_publish_links(
+            self._session, tenant_id=user.tenant_id, promotion_ids=[promotion_id]
+        )
         self._repo.add_retrospective(
             BloggerRetrospective(
                 id=retrospective_id,
@@ -263,6 +267,9 @@ class PromotionRetroMixin(PromotionServiceBase):
                 blogger_id=promotion.blogger_id,
                 promotion_id=promotion_id,
                 content=payload.content,
+                publish_links_snapshot=[
+                    link.model_dump(mode="json") for link in links.get(promotion_id, [])
+                ],
                 created_by=user.id,
                 confirmed_by=user.id,
                 confirmed_at=now,
@@ -308,7 +315,27 @@ class PromotionRetroMixin(PromotionServiceBase):
         rows = await self._repo.blogger_retrospectives(
             tenant_id=user.tenant_id, blogger_id=blogger_id, limit=limit
         )
-        return [RetrospectiveResponse(**r) for r in rows]
+        legacy_ids = [r["promotion_id"] for r in rows if r["publish_links_snapshot"] is None]
+        current = await current_publish_links(
+            self._session, tenant_id=user.tenant_id, promotion_ids=legacy_ids
+        )
+        result = []
+        for row in rows:
+            values = dict(row)
+            snapshot = values.pop("publish_links_snapshot")
+            links = snapshot if snapshot is not None else current.get(row["promotion_id"], [])
+            result.append(
+                RetrospectiveResponse(
+                    **values,
+                    publish_links=links,
+                    publish_links_source="snapshot"
+                    if snapshot is not None
+                    else "current"
+                    if links
+                    else "missing",
+                )
+            )
+        return result
 
     async def update_like_count(
         self,

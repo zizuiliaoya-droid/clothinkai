@@ -4,7 +4,7 @@ import type { BloggerCreate } from "./types";
 const FIELD_LABELS: Partial<Record<keyof BloggerCreate, string>> = {
   xiaohongshu_id: "账号", nickname: "昵称", platform: "平台", level: "等级",
   blogger_type: "类型", gender_target: "受众性别", follower_count: "粉丝数",
-  wechat: "微信", homepage_url: "主页链接", category_tags: "类目标签",
+  wechat: "微信", homepage_url: "主页链接", douyin_creator_url: "抖音后台主页（抖音指数）", category_tags: "类目标签",
   quote_note: "报价备注", remark: "备注", claim_work_wechat_id: "认领主工作微信",
 };
 

@@ -250,6 +250,7 @@ def test_compare_fields_declared():
         "remark",
         "web_id",
         "homepage_url",
+        "douyin_creator_url",
     }
     # 8b：平台是判重键、质量标签只读，只为读旧冲突留在 specs，不参与比较
     assert {s.name for s in adapter.compare_specs()} == names - {"platform", "quality_tags"}

@@ -3,6 +3,7 @@ import { Alert, Button, Form, Select, Typography, type FormInstance } from "antd
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { accountLabel, getAccountGroup, resolveAccountQuote, type AccountSnapshot } from "@/features/blogger/accounts";
 import { AccountGroupModal } from "@/features/blogger/AccountGroupModal";
+import { CooperationAccountLinks } from "@/features/blogger/CooperationAccountLinks";
 import { extractErrorMessage } from "@/services/apiClient";
 import type { NegotiationFormValues } from "../negotiationForm";
 
@@ -35,13 +36,13 @@ export function AccountSelection({form, enabled, snapshot, legacy, preserveSnaps
   }, [group.data, bloggerId, legacy, preserveSnapshot, form, snapshot]);
   if (!bloggerId) return null;
   if (group.isError) return <Alert type="error" showIcon message="账号权限暂时无法读取" description={extractErrorMessage(group.error)} />;
-  if (legacy) return <Alert type="info" showIcon style={{marginBottom: 12}}
+  if (legacy) return <><CooperationAccountLinks bloggerId={bloggerId} options={group.data?.accounts} enabled={enabled && group.isSuccess} /><Alert type="info" showIcon style={{marginBottom: 12}}
     message="本单沿用原单账号约定"
     description={<><div>双平台或多个账号一起合作，可在谈款阶段补充约定账号，再确认本次成交金额。</div>
       <Button style={{marginTop: 8}} onClick={() => {
         form.setFieldValue("account_ids", [bloggerId]);
         onSelectionChange();
-      }}>补充双平台 / 多账号</Button></>} />;
+      }}>补充双平台 / 多账号</Button></>} /></>;
   const preview = preserveSnapshot && snapshot ? {
     matched: snapshot.reference_amount != null,
     reference_amount: snapshot.reference_amount,
@@ -49,6 +50,12 @@ export function AccountSelection({form, enabled, snapshot, legacy, preserveSnaps
   } : quote.data;
   const current = (group.data?.accounts ?? []).map(a => ({value: a.id, label: `${accountLabel(a)}${!a.available_for_new_cooperation && !ids.includes(a.id) ? `（${a.unavailable_reason ?? "当前不可合作"}）` : ""}`, disabled: !a.available_for_new_cooperation && !ids.includes(a.id)}));
   const options = [...current, ...(snapshot?.accounts ?? []).filter(a => !current.some(c => c.value === a.account_id)).map(a => ({value: a.account_id, label: `${accountLabel(a)}（原约定）`, disabled: !ids.includes(a.account_id)}))];
+  const selectedAccounts = ids.flatMap(id => {
+    const original = snapshot?.accounts.find(account => account.account_id === id);
+    const live = group.data?.accounts.find(account => account.id === id);
+    if (preserveSnapshot && original) return [original];
+    return live ? [{account_id: live.id, platform: live.platform, account: live.account, nickname: live.nickname}] : original ? [original] : [];
+  });
   return <>
     <Form.Item name="account_ids" label="约定发布账号（支持双平台 / 多账号）" extra="选择同一人的具体发布账号，可跨平台或同平台多账号；全部约定账号完成发布后才能结款。" rules={[{type: "array", min: 1, max: 10, required: true, message: "请选择1到10个约定账号"}]}>
       <Select aria-label="约定发布账号" mode="multiple" placeholder="选择本次合作需要发布的账号" loading={group.isLoading} options={options} onChange={(next: string[]) => {
@@ -56,6 +63,7 @@ export function AccountSelection({form, enabled, snapshot, legacy, preserveSnaps
         if (next.length && !next.includes(bloggerId)) form.setFieldValue("blogger_id", next[0]);
       }} />
     </Form.Item>
+    {!!group.data && <CooperationAccountLinks bloggerId={bloggerId} accounts={selectedAccounts} options={group.data.accounts} enabled={enabled} />}
     {!!group.data && <Typography.Paragraph>
       {!group.data.group && <Typography.Text type="secondary">双平台合作可直接添加同一位博主的其他真实账号。</Typography.Text>}
       <Button type="link" onClick={() => setGroupTarget({id: bloggerId, nickname: group.data.accounts.find(a => a.id === bloggerId)?.nickname ?? "博主"})}>

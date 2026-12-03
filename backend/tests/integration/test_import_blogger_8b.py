@@ -133,7 +133,7 @@ class _Env:
     async def row(self, tag: str, platform: str = "小红书") -> Any:
         return await self.one(
             "SELECT id, nickname, platform, wechat, follower_count, quote, remark, "
-            "category_tags, quality_tags, web_id, homepage_url, blogger_type FROM blogger "
+            "category_tags, quality_tags, web_id, homepage_url, douyin_creator_url, blogger_type FROM blogger "
             "WHERE xiaohongshu_id = :a AND platform = :p AND is_deleted = false",
             a=self.acc(tag),
             p=platform,
@@ -426,6 +426,25 @@ class TestManualBlogger8b:
             "主页链接 的值不合法（不是 http/https 地址或超过 1024 字符），未写入"
         ]
         assert (await env.row("L")).homepage_url is None
+
+    async def test_optional_creator_url_import(self, env: _Env) -> None:
+        header = "账号,昵称,平台,抖音后台主页"
+        bid, result = await env.run(
+            _csv(
+                header,
+                f"{env.acc('DYC')},抖音号,抖音,https://creator.douyin.com/a",
+                f"{env.acc('XHSC')},小红书号,小红书,https://creator.douyin.com/b",
+                f"{env.acc('BADC')},错误链接,抖音,javascript:alert(1)",
+            )
+        )
+        assert result["status"] == "completed"
+        assert (await env.row("DYC", "抖音")).douyin_creator_url == "https://creator.douyin.com/a"
+        assert (await env.row("XHSC")).douyin_creator_url is None
+        assert (await env.row("BADC", "抖音")).douyin_creator_url is None
+        jobs = await env.jobs(bid)
+        assert all(job.status == "success" for job in jobs)
+        assert "仅适用于抖音" in str(jobs[1].notes)
+        assert "未写入" in str(jobs[2].notes)
 
     async def test_xlsx_aliases(self, env: _Env) -> None:
         """xlsx：别名表头、万 / w、千分位、占位符、多余列。"""

@@ -61,6 +61,8 @@ class AccountOption(BaseModel):
     platform: str
     account: str
     nickname: str
+    homepage_url: str | None = None
+    douyin_creator_url: str | None = None
     available_for_new_cooperation: bool
     unavailable_reason: str | None = None
 
