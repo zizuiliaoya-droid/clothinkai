@@ -78,7 +78,9 @@ async def test_confirmed_links_keep_same_platform_accounts_and_survive_edits(
         )
     )
     await session.flush()
-    assert await current_publish_links(session, tenant_id=tenant_b.id, promotion_ids=[promo.id]) == {}
+    assert (
+        await current_publish_links(session, tenant_id=tenant_b.id, promotion_ids=[promo.id]) == {}
+    )
     service = PromotionService(session)
     await service.write_retrospective(
         promo.id, RetrospectiveWriteRequest(content="两账号发文复盘"), flow_users.pr_manager
