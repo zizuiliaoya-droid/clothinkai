@@ -166,10 +166,11 @@ async def test_python_and_sql_agree_on_every_combo(session: AsyncSession) -> Non
     assert not mismatches, "FLOW7_FAULT_EXPECTED:stage_sql\n" + "\n".join(mismatches[:20])
     # 场景有效性：22 个阶段全命中、没有矩阵外的名字
     hit = set(py)
-    assert len(PROMOTION_STAGES) == 22
-    assert hit == set(
-        PROMOTION_STAGES
-    ), f"缺 {sorted(set(PROMOTION_STAGES) - hit)}，多 {sorted(hit - set(PROMOTION_STAGES))}"
+    # 旧离散状态组合不含账号发布维度；新待补发布在实库统一发布测试中单独对拍。
+    assert len(PROMOTION_STAGES) == 23
+    assert hit == set(PROMOTION_STAGES) - {
+        "待补发布"
+    }, f"缺 {sorted(set(PROMOTION_STAGES) - hit)}，多 {sorted(hit - set(PROMOTION_STAGES))}"
 
 
 async def test_list_with_cte_carries_stage(

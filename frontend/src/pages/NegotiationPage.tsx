@@ -507,7 +507,7 @@ export function NegotiationPage() {
       <BulkActionModal target={bulkTarget} onClose={() => setBulkTarget(null)} />
       <ManagerReviewModal target={dialogOf("manager_review")} onClose={closeDialog} />
       <FinalReviewModal target={dialogOf("final_review")} onClose={closeDialog} />
-      <NegotiationReceiverModal target={dialogOf("receiver")} onClose={closeDialog} />
+      <NegotiationReceiverModal target={dialogOf("receiver")} onClose={closeDialog} onEditNew={openEdit} />
     </Card>
   );
 }

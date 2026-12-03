@@ -260,16 +260,30 @@ class PromotionPublishRequest(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    publish_url: str = Field(min_length=1, max_length=512)
-    actual_publish_date: date
+    publish_url: str | None = Field(default=None, min_length=1, max_length=512)
+    actual_publish_date: date | None = None
+    account_posts: list[PlatformPostIn] | None = Field(default=None, min_length=1, max_length=10)
+
+    @model_validator(mode="after")
+    def publication_input(self) -> PromotionPublishRequest:
+        if self.account_posts is None and (
+            self.publish_url is None or self.actual_publish_date is None
+        ):
+            raise ValueError("请填写发布链接和发布日期，或提交约定账号发布记录")
+        if self.account_posts is not None and (
+            self.publish_url is not None or self.actual_publish_date is not None
+        ):
+            raise ValueError("约定账号发布与旧版主账号发布不能混合提交")
+        return self
+
     # 「不能晚于今天」刻意不在这里校验（7a-7 / plan D4）：schema 先于状态机执行，
     # 已发布的单再点发布会报日期错而不是状态错。放在 service 的
     # _assert_not_future_publish_date，状态机之后判，按 Asia/Shanghai 取今天。
 
     @field_validator("publish_url")
     @classmethod
-    def _validate_url(cls, v: str) -> str:
-        return _check_publish_url(v)
+    def _validate_url(cls, v: str | None) -> str | None:
+        return _check_publish_url(v) if v is not None else None
 
 
 class PromotionResubmitRequest(BaseModel):

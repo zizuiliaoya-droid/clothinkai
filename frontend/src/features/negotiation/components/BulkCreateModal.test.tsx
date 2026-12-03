@@ -9,6 +9,7 @@ import {BulkCreateModal} from "./BulkCreateModal";
 import type {BulkCreateItem, BulkResult} from "../bulkApi";
 import type {NegotiationFormTarget} from "./NegotiationFormModal";
 import {negotiationPayload} from "../negotiationForm";
+import type {Negotiation} from "../types";
 
 const api = vi.hoisted(() => ({bulkCreate: vi.fn(), lookupBulkCreates: vi.fn(), listCooperationGoods: vi.fn(), getCooperationGoods: vi.fn(), getGoodsSalesLinks: vi.fn()}));
 vi.mock("../bulkApi", async original => ({...await original<typeof import("../bulkApi")>(), ...api}));
@@ -146,4 +147,22 @@ it("两份未选款合作分别定价并发送独立行键，明确0元不丢失
   expect(new Set(sent.map(item => item.client_create_key)).size).toBe(2);
   expect(sent.map(item => item.payload.quote_amount)).toEqual(["200", "0"]);
   for (const item of sent) expect(item.payload).toMatchObject({selection_pending: true, style_id: null, goods_main_id: null, items: []});
+});
+
+it("从未选款的已审批单追加商品：带博主与档期，不沿用旧商品、费用或审批状态", async () => {
+  const initial = {id: "approved", blogger_id: "b1", blogger_nickname: "博主甲", selection_pending: true,
+    cooperation_mode: "寄拍", scheduled_publish_date: "2026-12-20", quote_amount: "350", items: []} as unknown as Negotiation;
+  render(<QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false}}})}><BulkCreateModal open initial={initial} onClose={() => {}} onEdit={() => {}} /></QueryClientProvider>);
+  await waitFor(() => expect(screen.getByLabelText("本组默认博主")).toHaveValue("b1"));
+  fireEvent.mouseDown(screen.getByRole("combobox", {name: "多选合作商品"}));
+  fireEvent.click(await screen.findByText("S1 裙子"));
+  fireEvent.click(screen.getByRole("button", {name: "生成逐行草稿"}));
+  await screen.findByRole("button", {name: "编辑此行"});
+  api.bulkCreate.mockImplementation((_group: string, items: BulkCreateItem[]) => Promise.resolve({results: items.map(item => result(item))}));
+  fireEvent.click(screen.getByRole("button", {name: "保存未成功的草稿"}));
+  await waitFor(() => expect(api.bulkCreate).toHaveBeenCalledTimes(1));
+  const payload = api.bulkCreate.mock.calls[0][1][0].payload;
+  expect(payload).toMatchObject({blogger_id: "b1", style_id: "s1", goods_main_id: "g-s1", selection_pending: false, scheduled_publish_date: "2026-12-20"});
+  expect(payload).not.toHaveProperty("quote_amount");
+  expect(payload).not.toHaveProperty("status");
 });

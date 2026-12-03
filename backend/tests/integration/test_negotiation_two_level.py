@@ -1883,15 +1883,15 @@ class TestFinalize:
         row = await _promotion_row(session, done.promotion_id)
         assert (row[3], row[4]) == ("新名字", "13812345678")
 
-    async def test_items_not_copied_when_incomplete(
+    async def test_missing_sku_must_be_completed_before_finalizing(
         self, session: AsyncSession, flow_users: Any, world: _World
     ) -> None:
-        """存量没选颜色尺码的（偏差 5）：照样定稿建单，明细不复制，推送仓库时补选。"""
+        """存量缺码同样在确认时提示，由对接 PR 补齐后建单，不交给仓库阶段再补。"""
         n = await _receiver_pending(world, flow_users.pr, flow_users, items=[(world.style, None)])
-        resp = await NegotiationService(session).confirm_receiver(n.id, _confirm(), flow_users.pr)
-        assert resp.status == "已定稿"
-        assert await _promotion_items(session, resp.promotion_id) == []
-        assert (await _promotion_row(session, resp.promotion_id))[6] is None
+        with pytest.raises(FlowGateMissingError) as exc:
+            await NegotiationService(session).confirm_receiver(n.id, _confirm(), flow_users.pr)
+        assert [key for key, _ in exc.value.missing] == ["goods_items"]
+        assert await _promotion_count(session, n.line_id) == 0
 
     async def test_confirm_twice(
         self, session: AsyncSession, flow_users: Any, world: _World

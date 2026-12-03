@@ -22,7 +22,7 @@ describe("flow 键表与后端快照一致", () => {
     }
   });
 
-  it("推广单 22 个阶段与列", () => {
+  it("推广单 23 个阶段与列", () => {
     expect([...PROMOTION_STAGES]).toEqual(snapshot.PROMOTION_STAGES);
     expect(Object.keys(PROMOTION_STAGE_COLUMN)).toEqual(Object.keys(snapshot.STAGE_COLUMN));
     expect(PROMOTION_STAGE_COLUMN).toEqual(snapshot.STAGE_COLUMN);
@@ -31,6 +31,6 @@ describe("flow 键表与后端快照一致", () => {
   it("快照不是空壳", () => {
     expect(snapshot.ACTION_KEYS.promotion.length).toBeGreaterThan(0);
     expect(snapshot.FIELD_KEYS.promotion.length).toBeGreaterThan(0);
-    expect(snapshot.PROMOTION_STAGES).toHaveLength(22);
+    expect(snapshot.PROMOTION_STAGES).toHaveLength(23);
   });
 });

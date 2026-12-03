@@ -290,7 +290,7 @@ def _clean_receiver(field: str, value: str | None, *, strict: bool) -> str | Non
 def _finalize_items(
     views: builtins.list[NegotiationItemView], members: builtins.list[UUID]
 ) -> builtins.list[GoodsItemIn] | None:
-    """定稿时复制给推广单的明细（偏差 5）：款式集合 = 当前成员且每行 sku 有效才复制；否则 None，推送仓库时补选。"""
+    """确认生成的门槛已校验全部成员 SKU；按原成员明细复制到推广。"""
     if not _items_complete(views, members):
         return None
     return [GoodsItemIn(style_id=v.style_id, sku_id=v.sku_id) for v in views]
@@ -1139,42 +1139,75 @@ class NegotiationService:
             raise FieldPermissionDenied(fields=denied, entity="promotion")
 
     async def select_goods(
-        self, negotiation_id: UUID, payload: NegotiationSelectionUpdate, user: User
+        self,
+        negotiation_id: UUID,
+        payload: NegotiationSelectionUpdate,
+        user: User,
+        *,
+        autocommit: bool = True,
+        allow_existing: bool = False,
     ) -> NegotiationResponse:
-        """审批后补选一份合作的商品；仅未选款单可用，费用和审批结果不变。"""
+        """审批后补选一份合作；收货接口还可补原商品 SKU，费用和审批结果不变。"""
         await self._session.scalar(
             select(Negotiation)
             .where(Negotiation.id == negotiation_id, Negotiation.tenant_id == user.tenant_id)
             .with_for_update()
             .execution_options(populate_existing=True)
         )
-        actor, negotiation, _views, _members = await self._load_for_action(negotiation_id, user)
+        actor, negotiation, views, _members = await self._load_for_action(negotiation_id, user)
         require(
             actor,
             build_negotiation_doc(negotiation, items_complete=False),
             "receiver_save",
             gates=False,
         )
-        if not negotiation.selection_pending or negotiation.style_id is not None:
-            raise ValidationError("本单已选款，不能通过补选款改变已审批的商品")
-        goods_main_id = await self._resolve_goods(
-            style_id=payload.style_id,
-            goods_main_id=payload.goods_main_id,
-            explicit="goods_main_id" in payload.model_fields_set,
-        )
+        already_selected = not negotiation.selection_pending or negotiation.style_id is not None
+        if already_selected:
+            if (
+                not allow_existing
+                or payload.style_id != negotiation.style_id
+                or (
+                    "goods_main_id" in payload.model_fields_set
+                    and payload.goods_main_id != negotiation.goods_main_id
+                )
+                or (
+                    "sales_platform_product_id" in payload.model_fields_set
+                    and payload.sales_platform_product_id != negotiation.sales_platform_product_id
+                )
+            ):
+                raise ValidationError(
+                    "本单已选款，只能补齐原商品颜色尺码，不能改变已审批的商品或费用"
+                )
+            goods_main_id = negotiation.goods_main_id
+        else:
+            goods_main_id = await self._resolve_goods(
+                style_id=payload.style_id,
+                goods_main_id=payload.goods_main_id,
+                explicit="goods_main_id" in payload.model_fields_set,
+            )
         await self._validate_refs(
             blogger_id=negotiation.blogger_id,
             style_id=payload.style_id,
             goods_main_id=goods_main_id,
         )
-        sales_link_id = await resolve_sales_link(
-            self._session,
-            goods_main_id=goods_main_id,
-            selected_id=payload.sales_platform_product_id,
-            explicit="sales_platform_product_id" in payload.model_fields_set,
+        sales_link_id = (
+            negotiation.sales_platform_product_id
+            if already_selected
+            else await resolve_sales_link(
+                self._session,
+                goods_main_id=goods_main_id,
+                selected_id=payload.sales_platform_product_id,
+                explicit="sales_platform_product_id" in payload.model_fields_set,
+            )
         )
         rows = await self._item_rows(
-            goods_main_id=goods_main_id, style_id=payload.style_id, items=payload.items
+            goods_main_id=goods_main_id,
+            style_id=payload.style_id,
+            items=(
+                [GoodsItemIn(style_id=v.style_id, sku_id=v.sku_id) for v in views]
+                if already_selected and payload.items is None
+                else payload.items
+            ),
         )
         updated = await self._repo.update_state(
             negotiation_id=negotiation_id,
@@ -1194,17 +1227,32 @@ class NegotiationService:
             tenant_id=user.tenant_id, negotiation_id=negotiation_id, rows=rows
         )
         await self._audit.log(
-            action="negotiation.selection.complete",
+            action="negotiation.items.update"
+            if already_selected
+            else "negotiation.selection.complete",
             resource="negotiation",
             resource_id=negotiation_id,
             after={
                 "style_id": str(payload.style_id),
                 "goods_main_id": str(goods_main_id) if goods_main_id else None,
+                "items": [
+                    {"style_id": str(style_id), "sku_id": str(sku_id) if sku_id else None}
+                    for style_id, sku_id in rows
+                ],
             },
             user_id=user.id,
         )
-        await self._session.commit()
+        if autocommit:
+            await self._session.commit()
         return await self.get(negotiation_id, user)
+
+    async def _lock_delivery(self, negotiation_id: UUID, user: User) -> None:
+        await self._session.scalar(
+            select(Negotiation)
+            .where(Negotiation.id == negotiation_id, Negotiation.tenant_id == user.tenant_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
 
     async def save_receiver(
         self, negotiation_id: UUID, payload: NegotiationReceiverUpdate, user: User
@@ -1213,6 +1261,7 @@ class NegotiationService:
         （主管、临时代理人；管理员靠 ``*``）——PR 不在时有人能推进（Q4）；看得到但不是这些人 → 403 ``not_owner``。
         只改这次传了的项；电话传了就校验并规范化；没有改动不写库、不写事件。事件 ``receiver_saved`` 带 ``diff``。
         """
+        await self._lock_delivery(negotiation_id, user)
         actor, negotiation, views, members = await self._load_for_action(negotiation_id, user)
         require(
             actor,
@@ -1220,6 +1269,11 @@ class NegotiationService:
             "receiver_save",
             gates=False,
         )
+        if payload.selection is not None:
+            await self.select_goods(
+                negotiation_id, payload.selection, user, autocommit=False, allow_existing=True
+            )
+            actor, negotiation, views, members = await self._load_for_action(negotiation_id, user)
         fields = tuple(f for f in RECEIVER_FIELDS if f in payload.model_fields_set)
         self._require_receiver_write(actor, fields)
         diff: dict[str, dict[str, str | None]] = {}
@@ -1229,6 +1283,8 @@ class NegotiationService:
             if before != after:
                 diff[field] = {"before": before, "after": after}
         if not diff:
+            if payload.selection is not None:
+                await self._session.commit()
             return await self.get(negotiation_id, user)
         tenant_id, line_id, pr_id = negotiation.tenant_id, negotiation.line_id, negotiation.pr_id
         updated = await self._repo.update_state(
@@ -1264,11 +1320,12 @@ class NegotiationService:
     ) -> NegotiationResponse:
         """N9：确认收货信息 = 定稿，同事务建推广单（3.2「定稿建推广单与防重复建单」四步）。
         谁能调同 N8；收货三项以 body 为准，★⁴（三项非空、电话格式）一次全报；已定稿 → 409「已定稿，推广单已生成」。
-        推广单带谈款的 8 项、``line_id``、收件三项、明细（齐了才复制，偏差 5）、``ship_status = 待发货``；
+        推广单带谈款的 8 项、``line_id``、收件三项、每件完整 SKU 明细、``ship_status = 待发货``；
         建单人仍是谈款 PR，``receiver_confirmed_by`` 与事件动作人记实际确认的人。
-        两人同时确认：后到的在插推广单时卡在 ``uq_promotion_line`` 上，先到的提交后报唯一冲突 → 回滚、409；
+        两人同时确认：行锁串行化选款和生成，后到的看到已定稿即返回 409；唯一键同时兜住重复建单。
         条件 UPDATE 0 行同样 409，推广单跟着回滚；文案按回滚后重读到的状态给（已定稿 / 已转交 / 其他）。
         """
+        await self._lock_delivery(negotiation_id, user)
         actor, negotiation, views, members = await self._load_for_action(negotiation_id, user)
         if negotiation.status == NegotiationStatus.APPROVED.value:
             raise NegotiationStateConflictError(
@@ -1280,6 +1337,12 @@ class NegotiationService:
             )
         doc = build_negotiation_doc(negotiation, items_complete=_items_complete(views, members))
         require(actor, doc, "receiver_confirm", gates=False)
+        if payload.selection is not None:
+            await self.select_goods(
+                negotiation_id, payload.selection, user, autocommit=False, allow_existing=True
+            )
+            actor, negotiation, views, members = await self._load_for_action(negotiation_id, user)
+            doc = build_negotiation_doc(negotiation, items_complete=_items_complete(views, members))
         if negotiation.quote_amount is None:
             raise ValidationError("请先补齐服务费后提交审核")
         self._require_receiver_write(actor, RECEIVER_FIELDS)

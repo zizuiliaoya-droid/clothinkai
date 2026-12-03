@@ -298,10 +298,15 @@ export interface GoodsSalesLink {
   goods_main_id: string;
   title: string | null;
   is_active?: boolean;
+  is_default?: boolean;
 }
 
 export async function getGoodsSalesLinks(goodsId: string): Promise<GoodsSalesLink[]> {
   return (await apiClient.get<GoodsSalesLink[]>(`/api/goods/${goodsId}/sales-links`)).data;
+}
+
+export async function setGoodsDefaultSalesLink(goodsId: string, platformProductId: string | null): Promise<void> {
+  await apiClient.put(`/api/goods/${goodsId}/default-sales-link`, {platform_product_id: platformProductId});
 }
 
 export async function associatePlatformLink(payload: PlatformLinkCreate): Promise<PlatformLink> {

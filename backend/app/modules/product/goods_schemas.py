@@ -42,6 +42,10 @@ class GoodsOption(BaseModel):
     is_suit: bool = False
 
 
+class GoodsDefaultSalesLinkUpdate(BaseModel):
+    platform_product_id: UUID | None
+
+
 # ---------------------------------------------------------------------------
 # 成员款式
 # ---------------------------------------------------------------------------

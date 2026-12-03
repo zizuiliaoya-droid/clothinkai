@@ -20,5 +20,7 @@ describe("合作选择与销售链接", () => {
     expect(defaultSalesLink(links)).toBe("qn");
     expect(defaultSalesLink([...links, {...links[0], id: "other", goods_main_id: "b"}])).toBeUndefined();
     expect(defaultSalesLink([...links, {...links[0], id: "live", channel: "直播"}])).toBeUndefined();
+    expect(defaultSalesLink([...links, {...links[0], id: "live", channel: "直播", is_default: true}])).toBe("live");
+    expect(defaultSalesLink([...links, {...links[0], id: "live", channel: "直播", is_default: true, is_active: false}])).toBe("qn");
   });
 });

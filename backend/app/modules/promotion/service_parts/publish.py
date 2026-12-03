@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 
 from app.core import events as event_bus
 from app.core.attachment import check_image_payload
+from app.core.exceptions import ValidationError
 from app.core.metrics import (
     promotion_state_transitions_total,
 )
@@ -65,6 +66,64 @@ class PromotionPublishMixin(PromotionServiceBase):
         promotion = await self._writable_promotion(promotion_id, user)
         if promotion is None:
             raise PromotionNotFoundError(f"推广 {promotion_id} 不存在")
+
+        if payload.account_posts is not None:
+            from app.modules.promotion.fulfillment import (
+                account_posts,
+                fulfillment_summary,
+                post_complete,
+                update_account_posts,
+            )
+            from app.modules.promotion.urge_calculator import get_today
+
+            if promotion.account_snapshot is None:
+                raise ValidationError("旧单请使用原主账号发布入口")
+            actor = await self._flow_actor(user)
+            doc = await self._promotion_doc(promotion)
+            first_publish = promotion.publish_status == PublishStatus.UNPUBLISHED.value
+            if first_publish:
+                require(actor, doc, "publish", gates=False)
+            elif cell_level(actor, doc, "field", "platform_posts") is not Level.EDIT:
+                raise FieldPermissionDenied(fields=["platform_posts"], entity="promotion")
+            primary = next(
+                (row for row in payload.account_posts if row.account_id == promotion.blogger_id),
+                None,
+            )
+            primary_complete = primary is not None and post_complete(primary, get_today())
+            if first_publish and primary_complete and promotion.brand_comment_attachment_id is None:
+                raise BrandCommentScreenshotRequiredError("登记主账号发布前必须上传品牌词评论截图")
+            await update_account_posts(
+                self._session, promotion, payload.account_posts, allow_primary_unpublished=True
+            )
+            summary = fulfillment_summary(
+                promotion.account_snapshot, await account_posts(self._session, promotion)
+            )
+            await LineEventRepository(self._session).append(
+                tenant_id=promotion.tenant_id,
+                line_id=promotion.line_id,
+                event_type=LineEventType.PROMOTION_UPDATED,
+                actor_id=user.id,
+                promotion_id=promotion_id,
+                note=f"登记账号发布：已完成 {summary.completed}/{summary.total}"
+                if summary
+                else "登记账号发布",
+                payload={"changed_fields": ["platform_posts"]},
+            )
+            await self._audit.log(
+                action="promotion.register_publication",
+                resource="promotion",
+                resource_id=promotion_id,
+                user_id=user.id,
+            )
+            if not first_publish or not primary_complete:
+                await self._session.commit()
+                return await self._to_response(promotion, user)
+            assert primary is not None
+            payload = PromotionPublishRequest(
+                publish_url=primary.publish_url, actual_publish_date=primary.actual_publish_date
+            )
+
+        assert payload.publish_url is not None and payload.actual_publish_date is not None
 
         # 业务前置校验（友好错误）。
         # 顺序要紧：状态机先判。已发布的单再点一次发布，该说「状态不对」而不是

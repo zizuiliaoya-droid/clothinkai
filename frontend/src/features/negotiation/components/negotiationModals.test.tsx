@@ -584,14 +584,15 @@ describe("NegotiationReceiverModal", () => {
       receiver_name: "张三", receiver_phone: "13800000000", receiver_address: "杭州"});
     api.getNegotiation.mockResolvedValue(pending);
     render(wrap(<NegotiationReceiverModal target={{row: pending, action: {state: "enabled"}}} onClose={() => {}} />));
-    await screen.findByText("本份合作待选款");
+    await screen.findByText("本份合作商品（单品或预设套装）");
     fireEvent.click(button("确认并生成推广单"));
-    expect(await screen.findByText("请先确认本份选款，再生成推广单")).toBeTruthy();
+    expect(await screen.findByText("请选择本份合作商品")).toBeTruthy();
     expect(api.confirmNegotiationReceiver).not.toHaveBeenCalled();
     expect(screen.getByRole("combobox", {name: "补选合作商品"})).toBeTruthy();
+    expect(screen.queryByRole("combobox", {name: /销售|千牛/})).toBeNull();
   });
 
-  it("主管代录：带出收货建议；颜色尺码未填只提示，二次确认后仍可生成推广单", async () => {
+  it("带出收货建议；套装全部颜色尺码由录入人补齐后，二次确认生成推广单", async () => {
     useAuthStore.setState({
       user: { id: "u-mgr", username: "mgr", display_name: "张主管", email: null, status: "active", roles: ["pr_manager"] },
     });
@@ -613,7 +614,16 @@ describe("NegotiationReceiverModal", () => {
     expect(await screen.findByText("谈款 PR：王小美（由你代为确认）")).toBeTruthy();
     expect(await screen.findByText("已带出 推广单 DE2610030A1 · 10-03 的收货信息，请核对")).toBeTruthy();
     expect(screen.getByDisplayValue("张三")).toBeTruthy();
-    expect(screen.getByText("颜色尺码未选，推送仓库前补齐即可")).toBeTruthy();
+    expect(screen.queryByText("颜色尺码未选，推送仓库前补齐即可")).toBeNull();
+    fireEvent.click(button("确认并生成推广单"));
+    expect(await screen.findByText("请补齐每件衣服的颜色尺码")).toBeTruthy();
+    expect(screen.getByText(/本份已审批服务费：¥300.00/)).toBeTruthy();
+    expect(await screen.findByText("请补齐 STYLE-1 飞狐短裙 的颜色尺码")).toBeTruthy();
+    expect(api.confirmNegotiationReceiver).not.toHaveBeenCalled();
+    fireEvent.mouseDown(await screen.findByRole("combobox", {name: "STYLE-1 飞狐短裙 颜色尺码"}));
+    fireEvent.click(await screen.findByText("黑色 / M", {selector: ".ant-select-item-option-content"}));
+    fireEvent.mouseDown(screen.getByRole("combobox", {name: "STYLE-2 飞狐上衣 颜色尺码"}));
+    fireEvent.click(await screen.findByText("白色 / S", {selector: ".ant-select-item-option-content"}));
 
     fireEvent.click(button("确认并生成推广单"));
     expect(await screen.findByText("确认后生成推广单，之后改地址请到推广单上改")).toBeTruthy();
@@ -624,6 +634,7 @@ describe("NegotiationReceiverModal", () => {
         receiver_name: "张三",
         receiver_phone: "13800000000",
         receiver_address: "上海市徐汇区",
+        selection: {style_id: "s-1", goods_main_id: "g-1", items: [{style_id: "s-1", sku_id: "k-1"}, {style_id: "s-2", sku_id: "k-2"}]},
       })
     );
     expect(await screen.findByText("已生成推广单 DE2610100B2", { selector: ".ant-modal-confirm-title" })).toBeTruthy();

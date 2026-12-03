@@ -14,10 +14,11 @@ from fastapi import APIRouter, Query, status
 
 from app.modules.auth.deps import CurrentActiveUser, SessionDep, require_permission
 from app.modules.product.brand_repository import BrandRepository
-from app.modules.product.goods_repository import GoodsListFilters
+from app.modules.product.goods_repository import GoodsListFilters, GoodsRepository
 from app.modules.product.goods_schemas import (
     GoodsBrandOption,
     GoodsBrandOptionsResponse,
+    GoodsDefaultSalesLinkUpdate,
     GoodsMainCreate,
     GoodsMainListResponse,
     GoodsMainResponse,
@@ -42,6 +43,10 @@ async def goods_sales_links(
 ) -> list[dict]:
     from app.modules.product.sales_links import sales_links_for_goods
 
+    links = await sales_links_for_goods(
+        session, goods_id, tenant_id=_user.tenant_id, include_inactive=True
+    )
+    goods = await GoodsRepository(session).get_by_id(goods_id, tenant_id=_user.tenant_id)
     return [
         {
             "id": str(link.id),
@@ -51,11 +56,27 @@ async def goods_sales_links(
             "goods_main_id": str(link.goods_main_id),
             "title": link.title,
             "is_active": link.is_active,
+            "is_default": goods is not None and goods.default_sales_platform_product_id == link.id,
         }
-        for link in await sales_links_for_goods(
-            session, goods_id, tenant_id=_user.tenant_id, include_inactive=True
-        )
+        for link in links
     ]
+
+
+@router.put(
+    "/{goods_id}/default-sales-link",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_model=None,
+    dependencies=[require_permission("ops.platform_link", "write")],
+)
+async def set_default_sales_link(
+    goods_id: UUID,
+    payload: GoodsDefaultSalesLinkUpdate,
+    session: SessionDep,
+    user: CurrentActiveUser,
+) -> None:
+    await _svc(session).set_default_sales_link(
+        goods_id, payload.platform_product_id, tenant_id=user.tenant_id, user_id=user.id
+    )
 
 
 def _cooperation_option(goods: GoodsMainResponse) -> GoodsMainResponse:

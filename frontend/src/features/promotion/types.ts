@@ -353,10 +353,7 @@ export interface PromotionShipWithdrawRequest {
   reason: string;
 }
 
-export interface PromotionPublishRequest {
-  publish_url: string;
-  actual_publish_date: string;
-}
+export type PromotionPublishRequest = { publish_url: string; actual_publish_date: string } | { account_posts: PlatformPostInput[] };
 
 export interface PromotionCancelRequest {
   cancel_reason: string;

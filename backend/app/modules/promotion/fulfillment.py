@@ -122,21 +122,36 @@ async def require_fulfilled(session: AsyncSession, promotion_id: UUID, tenant_id
     promotion = await lock_promotion(session, promotion_id, tenant_id)
     if promotion.account_snapshot is None:
         return
-    summary = fulfillment_summary(
-        promotion.account_snapshot, await account_posts(session, promotion)
-    )
+    posts = await account_posts(session, promotion)
+    summary = fulfillment_summary(promotion.account_snapshot, posts)
     if summary is not None and (
         not summary.complete or promotion.publish_status != PublishStatus.PUBLISHED.value
     ):
+        missing = []
+        for account in summary.missing_accounts:
+            post = next((row for row in posts if row.account_id == account.account_id), None)
+            fields = []
+            if post is None or not post.publish_url:
+                fields.append("发文链接")
+            if post is None or post.actual_publish_date is None:
+                fields.append("发布日期")
+            missing.append(
+                f"{account.platform} · {account.nickname}（{account.account}，缺{'、'.join(fields) or '有效发布资料'}）"
+            )
+        reason = "；待补：" + "、".join(missing) if missing else "；请核对账号记录和主账号发布状态"
         raise ValidationError(
-            "全部约定账号完成发布后才可结业务费",
+            "全部约定账号完成发布后才可结业务费" + reason,
             code="ACCOUNT_FULFILLMENT_REQUIRED",
             details={"fulfillment": summary.model_dump(mode="json")},
         )
 
 
 async def update_account_posts(
-    session: AsyncSession, promotion: Promotion, inputs: Sequence[PlatformPostIn]
+    session: AsyncSession,
+    promotion: Promotion,
+    inputs: Sequence[PlatformPostIn],
+    *,
+    allow_primary_unpublished: bool = False,
 ) -> None:
     """已由调用方锁主单。义务集合不变；只修事实，不重建子行。"""
     agreement = AccountSnapshot.model_validate(promotion.account_snapshot)
@@ -159,6 +174,7 @@ async def update_account_posts(
             raise ValidationError("约定账号的平台不可修改")
         if (
             row.is_primary
+            and not allow_primary_unpublished
             and promotion.publish_status != PublishStatus.PUBLISHED.value
             and (
                 item.publish_url != row.publish_url

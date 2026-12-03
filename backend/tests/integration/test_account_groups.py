@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from app.core.exceptions import (
     FieldPermissionDenied,
+    IllegalStateTransitionError,
     PermissionDeniedError,
     ResourceNotFoundError,
     ValidationError,
@@ -316,11 +317,14 @@ async def test_all_accounts_before_business_review_and_one_settlement(
         promo.tenant_id, resolve_time_range("last_30d"), pr_scope=PR_SCOPE_ALL
     )
     assert report_before.publish_count == 1
-    with pytest.raises(ValidationError) as exc:
+    with pytest.raises(IllegalStateTransitionError) as exc:
         await service.review(
             promo.id, PromotionReviewRequest(action="approve"), flow_users.pr_manager
         )
-    assert exc.value.code == "ACCOUNT_FULFILLMENT_REQUIRED"
+    assert exc.value.details["from_state"] == "待补发布"
+    with pytest.raises(ValidationError) as missing:
+        await require_fulfilled(session, promo.id, promo.tenant_id)
+    assert missing.value.code == "ACCOUNT_FULFILLMENT_REQUIRED"
     assert (
         await session.scalars(select(Settlement).where(Settlement.promotion_id == promo.id))
     ).all() == []

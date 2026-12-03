@@ -53,7 +53,7 @@ def test_snapshot_matches_constants() -> None:
 
 
 def test_snapshot_covers_every_kind_and_stage() -> None:
-    """场景有效性：快照不是空壳——每种单据都在、推广单动作 / 字段非空、22 个阶段都有列。"""
+    """场景有效性：快照不是空壳——每种单据都在、推广单动作 / 字段非空、23 个阶段都有列。"""
     snap = build_snapshot()
     assert (
         set(snap["ACTION_KEYS"])
@@ -62,7 +62,7 @@ def test_snapshot_covers_every_kind_and_stage() -> None:
         == set(KINDS)
     )
     assert snap["ACTION_KEYS"]["promotion"] and snap["FIELD_KEYS"]["promotion"]
-    assert len(snap["PROMOTION_STAGES"]) == len(set(snap["PROMOTION_STAGES"])) == 22
+    assert len(snap["PROMOTION_STAGES"]) == len(set(snap["PROMOTION_STAGES"])) == 23
     assert set(snap["STAGE_COLUMN"]) == set(snap["PROMOTION_STAGES"])
     assert set(snap["STAGE_COLUMN"].values()) == set("ABCDEFGH")
     assert list(snap["EVENT_GROUP"]) == [t.value for t in LineEventType]

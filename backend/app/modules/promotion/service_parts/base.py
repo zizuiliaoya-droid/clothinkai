@@ -772,6 +772,16 @@ class PromotionServiceBase:
         """Python 版派生阶段（3.8；列表用 CTE 里的 SQL 版，两份由对拍测试守）。"""
         if thresholds is None:
             thresholds = await UrgeService(self._session).get_urge_thresholds(promotion.tenant_id)
+        account_complete = True
+        if promotion.account_snapshot is not None and promotion.publish_status == "已发布":
+            from app.modules.promotion.fulfillment import account_posts, fulfillment_summary
+
+            summary = fulfillment_summary(
+                promotion.account_snapshot,
+                await account_posts(self._session, promotion),
+                today=today,
+            )
+            account_complete = summary is not None and summary.complete
         return compute_stage(
             publish_status=promotion.publish_status,
             recall_status=recall_status_override or promotion.recall_status,
@@ -785,6 +795,7 @@ class PromotionServiceBase:
             scheduled_publish_date=promotion.scheduled_publish_date,
             today=today or get_today(),
             thresholds=thresholds,
+            account_fulfillment_complete=account_complete,
         )
 
     async def _promotion_doc(
@@ -1096,14 +1107,15 @@ class PromotionServiceBase:
             freights=freights,
         )
         ui = ui_for(actor, doc).to_dict(view=view)
-        if cell_level(actor, doc, "field", "platform_posts") is Level.HIDDEN:
-            platform_posts = []
-        elif platform_posts is None:
+        if platform_posts is None:
             from app.modules.promotion.platform_posts import posts_by_promotion
 
             platform_posts = (
                 await posts_by_promotion(self._session, [promotion.id], tenant_id=user.tenant_id)
             ).get(promotion.id, [])
+        fulfillment = fulfillment_summary(promotion.account_snapshot, platform_posts)
+        if cell_level(actor, doc, "field", "platform_posts") is Level.HIDDEN:
+            platform_posts = []
         settlement_block = (
             await self._settlement_block(promotion, ctx, ui) if view != "list" else None
         )
@@ -1183,14 +1195,18 @@ class PromotionServiceBase:
             return_waybill=promotion.return_waybill,
             platform=promotion.platform,
             content_category=promotion.content_category,
-            extra_platforms=[p.platform for p in platform_posts],
+            extra_platforms=list(
+                dict.fromkeys(
+                    p.platform for p in platform_posts if p.platform != promotion.platform
+                )
+            ),
             platform_posts=platform_posts if view != "list" else [],
             account_snapshot=AccountSnapshot.model_validate(
                 visible_snapshot(promotion.account_snapshot, ctx)
             )
             if promotion.account_snapshot is not None
             else None,
-            fulfillment=fulfillment_summary(promotion.account_snapshot, platform_posts or []),
+            fulfillment=fulfillment,
             cooperation_date=promotion.cooperation_date,
             scheduled_publish_date=promotion.scheduled_publish_date,
             actual_publish_date=promotion.actual_publish_date,

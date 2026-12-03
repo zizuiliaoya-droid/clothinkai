@@ -59,6 +59,7 @@ class PaymentQrEditable(Capability):
         if doc.promotion_settlement_status in ("已付款", "已结款") and not exception:
             return False
         return exception or doc.stage in (
+            "待补发布",
             "待主管审核",
             "推广驳回 · 待重提",
             "待财务付款",

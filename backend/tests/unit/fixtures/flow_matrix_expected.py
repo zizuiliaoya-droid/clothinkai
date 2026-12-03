@@ -44,7 +44,7 @@ COLUMNS: dict[str, tuple[str, ...]] = {
     "A": ("待推送仓库",),
     "B": ("待仓库发货",),
     "C": ("档期内", "催发", "重要催发", "超时", "未排期"),
-    "D": ("待主管审核", "推广驳回 · 待重提"),
+    "D": ("待补发布", "待主管审核", "推广驳回 · 待重提"),
     "E": ("待财务付款", "结款驳回 · 待重提", "待传结款截图"),
     "F": ("待满 7 天", "待录 7 天数据", "待复盘"),
     "G": ("召回中",),
@@ -67,6 +67,7 @@ _COLUMN_STATE: dict[str, dict[str, Any]] = {
 
 # 各阶段的结款状态（PR-6）：推广单自己的（3.4 的 7 个值）与结款单的（没有结款单 = None）；没列到的阶段 = 未核查 / None
 _STAGE_SETTLEMENT: dict[str, dict[str, Any]] = {
+    "待补发布": {"promotion_settlement_status": "待核查"},
     "待主管审核": {"promotion_settlement_status": "待核查"},
     "推广驳回 · 待重提": {"promotion_settlement_status": "已驳回"},
     "待财务付款": {"promotion_settlement_status": "待付款", "settlement_status": "待付款"},
@@ -304,7 +305,7 @@ _PROMOTION_ROWS: dict[tuple[str, str], list[tuple[list[str], str]]] = {
     ],
     ("field", "publish_info"): [
         (_labels("ABC") + _labels("C", history=True), "改改改隐读隐"),
-        (_at("待主管审核"), "读读改隐读隐"),
+        (_at("待补发布") + _at("待主管审核"), "读读改隐读隐"),
         (_at("推广驳回 · 待重提"), "改改改隐读隐"),
         (_labels("EFH") + _labels("EF", history=True), "读读改读读隐"),
         ([_v("召回中", v) for v in VARIANTS["召回中"]], "读读改读读隐"),

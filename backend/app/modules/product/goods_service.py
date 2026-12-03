@@ -388,6 +388,36 @@ class GoodsService:
         )
         await self._session.commit()
 
+    async def set_default_sales_link(
+        self, goods_id: UUID, platform_product_id: UUID | None, *, tenant_id: UUID, user_id: UUID
+    ) -> None:
+        from app.modules.product.sales_links import sales_links_for_goods
+
+        goods = await self._repo.get_by_id(goods_id, tenant_id=tenant_id)
+        if goods is None:
+            raise GoodsNotFoundError("商品不存在")
+        if platform_product_id is not None:
+            links = await sales_links_for_goods(self._session, goods_id, tenant_id=tenant_id)
+            if not any(link.id == platform_product_id for link in links):
+                raise ValidationError(
+                    "默认归集必须选择本商品已关联且启用的销售链接", code="INVALID_SALES_LINK"
+                )
+        before = goods.default_sales_platform_product_id
+        goods.default_sales_platform_product_id = platform_product_id
+        await self._audit.log(
+            action="goods.default_sales_link",
+            resource="goods_main",
+            resource_id=goods_id,
+            user_id=user_id,
+            before={"default_sales_platform_product_id": str(before) if before else None},
+            after={
+                "default_sales_platform_product_id": str(platform_product_id)
+                if platform_product_id
+                else None
+            },
+        )
+        await self._session.commit()
+
     # ------------------------------------------------------------------ #
     # read
     # ------------------------------------------------------------------ #

@@ -35,6 +35,7 @@ PROMOTION_STAGES: tuple[str, ...] = (
     "待推送仓库",
     "待仓库发货",
     *URGE_STAGES,
+    "待补发布",
     "待主管审核",
     "推广驳回 · 待重提",
     "待财务付款",
@@ -57,6 +58,7 @@ STAGE_COLUMN: dict[str, str] = {
     "待推送仓库": "A",
     "待仓库发货": "B",
     **dict.fromkeys(URGE_STAGES, "C"),
+    "待补发布": "D",
     "待主管审核": "D",
     "推广驳回 · 待重提": "D",
     "待财务付款": "E",
@@ -106,6 +108,7 @@ class StageFacts:
     metrics_recorded: bool
     completed: bool
     seven_days_reached: bool
+    account_fulfillment_complete: bool = True
 
 
 class StageRule(NamedTuple):
@@ -162,6 +165,11 @@ STAGE_RULES: tuple[StageRule, ...] = (
     ),
     # 8
     StageRule(BY_URGE, lambda f: f.publish_status in _UNPUBLISHED, _UNPUBLISHED_SQL),
+    StageRule(
+        "待补发布",
+        lambda f: f.publish_status == "已发布" and not f.account_fulfillment_complete,
+        "publish_status = '已发布' AND NOT (__ACCOUNT_FULFILLED__)",
+    ),
     # 9
     StageRule(
         "待主管审核",
@@ -228,6 +236,7 @@ def compute_stage(
     scheduled_publish_date: date | None,
     today: date,
     thresholds: UrgeThresholds,
+    account_fulfillment_complete: bool = True,
 ) -> str:
     """Python 版：自上而下取第一条命中的规则；都不中 → ``STAGE_FALLBACK``。"""
     facts = StageFacts(
@@ -240,6 +249,7 @@ def compute_stage(
         metrics_recorded=metrics_recorded_at is not None,
         completed=completed_at is not None,
         seven_days_reached=seven_days_reached(actual_publish_date, today),
+        account_fulfillment_complete=account_fulfillment_complete,
     )
     for rule in STAGE_RULES:
         if not rule.py(facts):
@@ -260,7 +270,7 @@ def _sql_literal(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
-def stage_sql_expr() -> str:
+def stage_sql_expr(account_alias: str | None = None) -> str:
     """SQL 版：同一张规则表拼成 ``CASE WHEN … THEN … ELSE '状态异常' END``。
 
     绑定参数同 ``URGE_STATUS_SQL_EXPR``（``:today`` / ``:urge_days`` / ``:important_days``，
@@ -270,8 +280,28 @@ def stage_sql_expr() -> str:
     """
     # 嵌进来的催发 CASE 多缩进一层，顶层 WHEN 一眼能数
     urge = URGE_STATUS_SQL_EXPR.strip().replace("\n", "\n    ")
+    # alias 仅来自本仓库固定SQL；无账号列的旧状态组合对拍沿用全部已齐。
+    complete = "TRUE"
+    if account_alias is not None:
+        p = account_alias
+        complete = f"""({p}.account_snapshot IS NULL OR (
+          jsonb_array_length({p}.account_snapshot->'accounts') = (
+            SELECT COUNT(*) FROM promotion_platform_post account_count
+            WHERE account_count.tenant_id={p}.tenant_id AND account_count.promotion_id={p}.id
+          ) AND NOT EXISTS (
+            SELECT 1 FROM jsonb_array_elements({p}.account_snapshot->'accounts') agreed
+            WHERE NOT EXISTS (
+              SELECT 1 FROM promotion_platform_post account_post
+              WHERE account_post.tenant_id={p}.tenant_id AND account_post.promotion_id={p}.id
+                AND account_post.account_id::text=agreed->>'account_id'
+                AND (account_post.publish_url LIKE 'http://%' OR account_post.publish_url LIKE 'https://%')
+                AND account_post.actual_publish_date IS NOT NULL
+                AND account_post.actual_publish_date <= CAST(:today AS date)
+            )
+          )
+        ))"""  # noqa: S608 - p 仅为仓库内部固定表别名，不接收请求参数。
     whens = [
-        f"  WHEN {rule.sql} THEN "
+        f"  WHEN {rule.sql.replace('__ACCOUNT_FULFILLED__', complete)} THEN "
         + (f"({urge})" if rule.name == BY_URGE else _sql_literal(rule.name))
         for rule in STAGE_RULES
     ]

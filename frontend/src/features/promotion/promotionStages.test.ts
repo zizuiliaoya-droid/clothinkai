@@ -3,8 +3,9 @@ import { QUICK_FILTERS, STAGE_FILTERS, quickCount, stageCountParams, toggleQuick
 import type { PromotionStageCounts } from "./types";
 
 describe("PR10 快捷筛选合同", () => {
-  it("15个固定入口，真实零与尚未返回的计数区分", () => {
-    expect(QUICK_FILTERS).toHaveLength(15);
+  it("16个固定入口包含待补发布，真实零与尚未返回的计数区分", () => {
+    expect(QUICK_FILTERS).toHaveLength(16);
+    expect(QUICK_FILTERS.some(item => item.label === "待补发布")).toBe(true);
     expect(quickCount(undefined, QUICK_FILTERS[0])).toBeUndefined();
     expect(quickCount({ stages: { 待推送仓库: 0 } } as PromotionStageCounts, QUICK_FILTERS[0])).toBe(0);
   });

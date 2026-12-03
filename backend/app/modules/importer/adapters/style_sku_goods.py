@@ -32,6 +32,9 @@ from app.modules.product.goods_repository import GoodsRepository
 from app.modules.product.goods_schemas import goods_display_name
 from app.modules.product.models import Brand, Style
 
+# 081：worker 不经过 app.main，也必须注册 GoodsMain 默认销售链接的 FK 目标。
+from app.modules.product.platform_product_models import PlatformProduct  # noqa: F401
+
 GOODS_TITLE_MAX_LEN = 512
 
 

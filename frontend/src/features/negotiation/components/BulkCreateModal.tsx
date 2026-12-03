@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, DatePicker, Form, InputNumber, Modal, Select, Space, Table, Typography, message } from "antd";
 import dayjs from "dayjs";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -11,13 +11,13 @@ import { extractErrorMessage } from "@/services/apiClient";
 import { AccountSelection } from "./AccountSelection";
 import { NegotiationFormModal, type NegotiationFormTarget } from "./NegotiationFormModal";
 import { useNegotiationFeedback } from "./useNegotiationFeedback";
-import { cooperationGoodsFields, negotiationPayload, type NegotiationFormValues } from "../negotiationForm";
+import { cooperationGoodsFields, negotiationFormInitial, negotiationPayload, type NegotiationFormValues } from "../negotiationForm";
 import { BULK_LIMIT, bulkCreate, lookupBulkCreates } from "../bulkApi";
 import { draftValues, localResult, mergeCreateResults, resultLabel, type CreateDraftRow } from "../bulkHelpers";
 import type { Negotiation } from "../types";
 
-type Props = {open: boolean; onClose: () => void; onEdit: (row: Negotiation) => void};
-export function BulkCreateModal({open, onClose, onEdit}: Props) {
+type Props = {open: boolean; onClose: () => void; onEdit: (row: Negotiation) => void; initial?: Negotiation};
+export function BulkCreateModal({open, onClose, onEdit, initial}: Props) {
   const [form] = Form.useForm<NegotiationFormValues>();
   const qc = useQueryClient();
   const {refresh} = useNegotiationFeedback();
@@ -30,6 +30,16 @@ export function BulkCreateModal({open, onClose, onEdit}: Props) {
   const keyword = useDebouncedValue(search.trim().slice(0, 64), 300);
   const [busy, setBusy] = useState(false);
   const [bloggerLabel, setBloggerLabel] = useState("");
+  const initialSource = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!open || !initial || initialSource.current === initial.id) return;
+    initialSource.current = initial.id;
+    const source = negotiationFormInitial(initial);
+    form.setFieldsValue({blogger_id: source.blogger_id, account_ids: source.account_ids,
+      cooperation_mode: source.cooperation_mode, platform: source.platform,
+      scheduled_publish_date: source.scheduled_publish_date, remark: source.remark});
+    setBloggerLabel(initial.blogger_nickname || "原合作博主");
+  }, [open, initial, form]);
   const [reference, setReference] = useState<string | null>(null);
   const [pendingCount, setPendingCount] = useState(1);
   const [canWriteAmount, setCanWriteAmount] = useState(false);
@@ -128,7 +138,7 @@ export function BulkCreateModal({open, onClose, onEdit}: Props) {
     setRows([]); setGroupId(crypto.randomUUID());
   }
   return <>
-    <Modal title="批量建立谈款草稿" open={open} onCancel={() => {if (!busy) onClose();}} width={1100} footer={<Space wrap>
+    <Modal title={initial ? "追加独立合作（新份数单独审批）" : "批量建立谈款草稿"} open={open} onCancel={() => {if (!busy) onClose();}} width={1100} footer={<Space wrap>
       <Button disabled={busy} onClick={onClose}>暂时收起</Button>
       <Button disabled={busy || pending || readonly} onClick={newGroup}>开始新一组</Button>
       <Button type="primary" disabled={!rows.length || busy || readonly || !pending} loading={busy} onClick={() => void createRows()}>{rows.some(row => row.uncertain) ? "核对并重试待处理行" : "保存未成功的草稿"}</Button>
