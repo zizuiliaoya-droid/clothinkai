@@ -4,9 +4,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BloggerSelect } from "@/components/RemoteSelect/BloggerSelect";
 import { useReadOnlySupport } from "@/stores/supportStore";
 import { extractErrorMessage } from "@/services/apiClient";
-import { accountLabel, getAccountGroup, saveAccountGroup, saveAccountQuote } from "./accounts";
+import { accountLabel, getAccountGroup, saveAccountGroup, saveAccountQuote, type AccountGroupData } from "./accounts";
+import { AddCooperationAccount } from "./AddCooperationAccount";
 
-export function AccountGroupModal({target, onClose}: {target: {id: string; nickname: string} | null; onClose: () => void}) {
+export function AccountGroupModal({target, onClose, onAccountAdded}: {target: {id: string; nickname: string} | null; onClose: () => void; onAccountAdded?: (view: AccountGroupData, accountId: string) => void}) {
   const readOnly = useReadOnlySupport();
   const qc = useQueryClient();
   const [form] = Form.useForm<{name: string; account_ids: string[]}>();
@@ -43,6 +44,8 @@ export function AccountGroupModal({target, onClose}: {target: {id: string; nickn
     {query.isError && <Alert type="error" message={extractErrorMessage(query.error)} />}
     {query.isLoading && <Typography.Paragraph>正在读取账号…</Typography.Paragraph>}
     {data && <>
+      {!readOnly && data.can_link_accounts && target && <AddCooperationAccount primaryId={target.id} data={data} onLinked={(view, id) => {refresh(); onAccountAdded?.(view, id);}} />}
+      {!readOnly && !data.can_link_accounts && data.link_blocked_reason && <Alert type="info" showIcon message={data.link_blocked_reason} description={<><a href="/bloggers" target="_blank" rel="noopener noreferrer">前往博主库认领账号</a>{data.link_blocked_reason.includes("认领") && <Button type="link" loading={query.isFetching} onClick={() => {void query.refetch();}}>已认领，刷新状态</Button>}</>} style={{marginTop: 12}} />}
       <Form name="account-group" form={form} layout="vertical" style={{marginTop: 16}} onFinish={values => save.mutate(values)}>
         <Form.Item name="name" label="同人账号组名称" rules={[{required: true, whitespace: true, message: "请输入名称"}]}><Input maxLength={128} disabled={!manage} /></Form.Item>
         <Form.Item name="account_ids" label="组内账号" rules={[{required: true, type: "array", min: 1, max: 10, message: "请选择1到10个账号"}]}><Select mode="multiple" options={options} disabled={!manage} /></Form.Item>

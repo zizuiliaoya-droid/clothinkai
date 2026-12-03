@@ -49,3 +49,19 @@ it("support只读没有关联和报价写入口", async () => {
   expect(screen.queryByRole("button", {name: "保存账号关联"})).not.toBeInTheDocument();
   expect(screen.queryByRole("button", {name: "保存组合标价"})).not.toBeInTheDocument();
 });
+it("普通PR可以追加本人账号，但不能整组编辑或保存全局报价", async () => {
+  api.getAccountGroup.mockResolvedValue({...data, can_manage: false, can_link_accounts: true, can_create_account: true, can_write_quote: false}); show();
+  expect(await screen.findByRole("heading", {name: "添加合作账号"})).toBeInTheDocument();
+  expect(screen.getByLabelText("快捷新建账号")).toBeInTheDocument();
+  expect(screen.getByLabelText("同人账号组名称")).toBeDisabled();
+  expect(screen.queryByRole("button", {name: "保存账号关联"})).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", {name: "保存组合标价"})).not.toBeInTheDocument();
+});
+it("在博主库完成认领后可局部刷新账号组，立即出现添加入口", async () => {
+  api.getAccountGroup.mockResolvedValueOnce({...data, can_manage: false, can_link_accounts: false, can_write_quote: false, link_blocked_reason: "现有组含未认领账号"}).mockResolvedValue({...data, can_manage: false, can_link_accounts: true, can_write_quote: false});
+  show();
+  expect(await screen.findByText("现有组含未认领账号")).toBeInTheDocument();
+  expect(screen.queryByRole("heading", {name: "添加合作账号"})).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", {name: "已认领，刷新状态"}));
+  expect(await screen.findByRole("heading", {name: "添加合作账号"})).toBeInTheDocument();
+});

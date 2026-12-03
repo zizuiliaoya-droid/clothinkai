@@ -8,7 +8,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import AuditService
-from app.core.exceptions import FieldPermissionDenied, ResourceNotFoundError, ValidationError
+from app.core.exceptions import (
+    FieldPermissionDenied,
+    PermissionDeniedError,
+    ResourceNotFoundError,
+    ValidationError,
+)
 from app.core.security.field_permissions import (
     FieldPermissionContext,
     can_read_field,
@@ -143,6 +148,19 @@ class AccountGroupService:
         rows = await self._accounts(user.tenant_id, ids)
         access = await load_blogger_access(self.session, user, ids)
         read_quote = can_read_field("blogger", "quote", access.field_ctx)
+        can_link = access.can_manage or (access.can_self_claim and set(ids) <= access.claimed_ids)
+        link_blocked_reason = None
+        if not can_link:
+            link_blocked_reason = (
+                "当前为只读访问"
+                if access.readonly
+                else "只能追加本人已认领的账号；现有组含未认领账号时请主管处理"
+                if access.can_self_claim
+                else "当前权限不能添加合作账号"
+            )
+        elif any(not row.is_active for row in rows):
+            can_link = False
+            link_blocked_reason = "组内有停用账号，请主管调整后再添加"
         group_response = None
         if group_id:
             group = await self._group(group_id, user.tenant_id)
@@ -182,6 +200,15 @@ class AccountGroupService:
                     available_for_new_cooperation=b.is_active
                     and row_contact_allowed(access, b.id)
                     and not access.readonly,
+                    unavailable_reason=(
+                        "账号已停用"
+                        if not b.is_active
+                        else "当前为只读访问"
+                        if access.readonly
+                        else "请先认领该账号"
+                        if not row_contact_allowed(access, b.id)
+                        else None
+                    ),
                 )
                 for b in rows
             ],
@@ -191,12 +218,49 @@ class AccountGroupService:
             and can_write_field("blogger", "quote", access.field_ctx),
             can_write_amount=not access.readonly
             and can_write_field("promotion", "quote_amount", access.field_ctx),
+            can_link_accounts=can_link,
+            link_blocked_reason=link_blocked_reason,
+            can_create_account=not access.readonly and access.permissions.has("blogger", "write"),
+            new_account_requires_work_wechat=access.can_self_claim and access.enabled,
         )
 
     async def save_group(
         self, payload: AccountGroupInput, user: User, group_id: UUID | None = None
     ) -> AccountGroupView:
         await BloggerClaimService(self.session).require_manager(user)
+        return await self._save_group(payload, user, group_id)
+
+    async def link_account(
+        self, blogger_id: UUID, account_id: UUID, user: User
+    ) -> AccountGroupView:
+        """谈款中的追加入口；PR 不获得整组编辑或报价权限。"""
+        group_id = await self._member_group(blogger_id, user.tenant_id)
+        group = await self._group(group_id, user.tenant_id, lock=True) if group_id else None
+        rows = await self._accounts(user.tenant_id, [blogger_id, account_id], lock=True)
+        if await self._member_group(blogger_id, user.tenant_id) != group_id:
+            raise ValidationError("账号关联已更新，请刷新后重试")
+        members = await self.members(group_id, user.tenant_id) if group_id else [blogger_id]
+        ids = list(dict.fromkeys([*members, account_id]))
+        access = await load_blogger_access(self.session, user, ids)
+        if not access.can_manage:
+            if not access.can_self_claim:
+                raise PermissionDeniedError("当前权限不能添加合作账号")
+            if not set(members) <= access.claimed_ids:
+                raise PermissionDeniedError("现有账号组含本人未认领的账号，请先认领或由主管处理")
+            if account_id not in access.claimed_ids:
+                raise PermissionDeniedError("请先认领要添加的账号", code="BLOGGER_CLAIM_REQUIRED")
+        if len(ids) > 10:
+            raise ValidationError("同人账号组最多10个账号")
+        primary = next(row for row in rows if row.id == blogger_id)
+        return await self._save_group(
+            AccountGroupInput(name=group.name if group else primary.nickname, account_ids=ids),
+            user,
+            group_id,
+        )
+
+    async def _save_group(
+        self, payload: AccountGroupInput, user: User, group_id: UUID | None = None
+    ) -> AccountGroupView:
         group = (
             await self._group(group_id, user.tenant_id, lock=True)
             if group_id
