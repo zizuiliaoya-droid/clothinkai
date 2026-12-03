@@ -19,7 +19,7 @@ export function CompleteSelection({row, disabled, onSelected, onBusyChange}: {
   const sales = useQuery({queryKey: ["goods", "sales-links", choice], enabled: !!choice, queryFn: () => getGoodsSalesLinks(choice!)});
   const fields = goods.data ? cooperationGoodsFields(goods.data) : null;
   const selectedSales = salesLink ?? defaultSalesLink(sales.data ?? []);
-  const ready = !!fields?.style_id && sales.isSuccess && (!sales.data.length || !!selectedSales);
+  const ready = !!fields?.style_id && sales.isSuccess && (!sales.data.some(link => link.is_active !== false) || !!selectedSales);
   const mutation = useMutation({
     mutationFn: () => completeNegotiationSelection(row.id, {style_id: fields!.style_id!, goods_main_id: choice,
       ...(selectedSales ? {sales_platform_product_id: selectedSales} : {})}),

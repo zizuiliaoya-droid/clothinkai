@@ -14,6 +14,18 @@ vi.mock("@/components/RemoteSelect/CooperationGoodsSelect", () => ({CooperationG
 beforeAll(() => {const original = window.getComputedStyle.bind(window); window.getComputedStyle = element => original(element); Object.defineProperty(window, "matchMedia", {value: () => ({matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}})});});
 afterEach(() => {cleanup(); message.destroy(); vi.clearAllMocks();});
 
+it("全部链接停用时仍能完成新选款，不把停用目标带入新单", async () => {
+  api.goods.mockResolvedValue({id: "single", items: [{style_id: "s1", style_short_name: "上衣", is_active: true}]});
+  api.links.mockResolvedValue([{id: "old-link", goods_main_id: "single", channel: "普通", platform: "千牛", platform_id: "100", is_active: false}]);
+  api.complete.mockResolvedValue({id: "n1"});
+  render(<QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false}}})}><CompleteSelection row={{id: "n1"} as Negotiation} disabled={false} onSelected={() => {}} onBusyChange={() => {}} /></QueryClientProvider>);
+  fireEvent.change(screen.getByLabelText("补选合作商品"), {target: {value: "single"}});
+  await screen.findByText("该合作商品暂无启用的销售链接；合作费用仍单独记录。");
+  await waitFor(() => expect(screen.getByRole("button", {name: "确认本份选款"})).not.toBeDisabled());
+  fireEvent.click(screen.getByRole("button", {name: "确认本份选款"}));
+  await waitFor(() => expect(api.complete).toHaveBeenCalledWith("n1", {style_id: "s1", goods_main_id: "single"}));
+});
+
 it("直接选套装，保留全部成员且不重新提交审批费用", async () => {
   api.goods.mockResolvedValue({id: "suit", is_suit: true, items: [{style_id: "s1", style_short_name: "上衣", is_active: true}, {style_id: "s2", style_short_name: "裤子", is_active: true}]});
   api.links.mockResolvedValue([]);

@@ -384,7 +384,7 @@ export function NegotiationFormModal({ target, onClose, onPrepare }: Props) {
         {editing?.style_id && !editing.goods_main_id && !formGoods && !selectionPending && <Alert type="info" message={`原合作款式：${editing.style_code ?? ""} ${editing.style_name ?? ""}。保留原单品，重新选择合作商品才会变更。`} />}
         <Form.Item name="sales_platform_product_id" label={formGoods ? "销售归集链接" : undefined}
           rules={[{validator: async (_, value) => {
-            if (value === undefined && salesQuery.data?.length && !defaultSalesLink(salesQuery.data)) throw new Error("请选择本份合作的销售归集链接");
+            if (value === undefined && salesQuery.data?.some(link => link.is_active !== false) && !defaultSalesLink(salesQuery.data)) throw new Error("请选择本份合作的销售归集链接");
           }}]}>
           <SalesLinkSelect goodsId={formGoods} disabled={selectionPending} />
         </Form.Item>

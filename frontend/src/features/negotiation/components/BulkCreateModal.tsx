@@ -79,7 +79,7 @@ export function BulkCreateModal({open, onClose, onEdit}: Props) {
         const links = await qc.fetchQuery({queryKey: ["goods", "sales-links", goods.id], queryFn: () => getGoodsSalesLinks(goods.id)});
         const automatic = defaultSalesLink(links);
         if (automatic) row.payload.sales_platform_product_id = automatic;
-        else if (links.length) row.preparationError = "请编辑此行，选择本份合作的销售归集链接";
+        else if (links.some(link => link.is_active !== false)) row.preparationError = "请编辑此行，选择本份合作的销售归集链接";
       } catch (error) { row.preparationError = `商品读取失败，请编辑核对：${extractErrorMessage(error)}`; }
       return row;
     }));

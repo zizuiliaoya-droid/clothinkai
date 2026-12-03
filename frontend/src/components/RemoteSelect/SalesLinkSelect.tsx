@@ -17,7 +17,7 @@ export function SalesLinkSelect({goodsId, value, onChange, disabled, id}: {
   }, [value, automatic, onChange]);
   if (!goodsId) return null;
   if (query.isError) return <Alert type="error" message="销售链接读取失败，请重新选择商品后重试" />;
-  if (query.isSuccess && !links.length) return <Typography.Text type="secondary">该合作商品尚未关联销售链接；合作费用仍单独记录。</Typography.Text>;
+  if (query.isSuccess && !value && !links.some(link => link.is_active !== false)) return <Typography.Text type="secondary">该合作商品暂无启用的销售链接；合作费用仍单独记录。</Typography.Text>;
   return <Space direction="vertical" style={{width: "100%"}}>
     <Select id={id} aria-label="销售归集链接" style={{width: "100%"}} value={value ?? undefined}
       onChange={onChange} disabled={disabled || query.isLoading} loading={query.isLoading}
