@@ -84,7 +84,7 @@ def test_import_conflict_fk_targets_resolve_in_celery_path() -> None:
     line = next(ln for ln in proc.stdout.splitlines() if ln.startswith("FK_TARGETS="))
     assert line == "FK_TARGETS=import_batch,tenant,user,user"
     goods = next(ln for ln in proc.stdout.splitlines() if ln.startswith("GOODS_FK_TARGETS="))
-    assert goods == "GOODS_FK_TARGETS=brand,tenant,user;goods_main,style,tenant"
+    assert goods == "GOODS_FK_TARGETS=brand,platform_product,tenant,user;goods_main,style,tenant"
     flow = next(ln for ln in proc.stdout.splitlines() if ln.startswith("FLOW_FK_TARGETS="))
     assert flow == (
         "FLOW_FK_TARGETS=negotiation,sku,style,tenant;"
