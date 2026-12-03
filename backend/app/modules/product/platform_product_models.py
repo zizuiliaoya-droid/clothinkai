@@ -58,4 +58,27 @@ class PlatformProduct(TenantScopedModel):
     )
 
 
-__all__ = ["PlatformProduct"]
+class PlatformProductGoods(TenantScopedModel):
+    """一条销售链接可用于多个合作商品，不复制销售日报。"""
+
+    __tablename__ = "platform_product_goods"
+
+    platform_product_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("platform_product.id", ondelete="CASCADE"), nullable=False
+    )
+    goods_main_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("goods_main.id", ondelete="RESTRICT"), nullable=False
+    )
+    __table_args__ = (
+        Index(
+            "uq_platform_product_goods",
+            "tenant_id",
+            "platform_product_id",
+            "goods_main_id",
+            unique=True,
+        ),
+        Index("idx_platform_product_goods_goods", "tenant_id", "goods_main_id"),
+    )
+
+
+__all__ = ["PlatformProduct", "PlatformProductGoods"]

@@ -4,10 +4,10 @@
   （**含已软删**，唯一索引保证至多一条）；``memberships`` = 未删除、且以本款为启用成员的商品
 - ``decide_goods_target``：纯函数，按六行顺序判断、命中即停，**先找可写目标、最后才看编码占用**；
   「单品」= ``is_suit`` 为假
-- ``create_single_goods``：新建单品商品（编码 = 款号），审计 ``goods.create``
+- ``create_single_goods``：新建单品商品（优先款号，已占用则生成可用编码），审计 ``goods.create``
 
 保证：套装永远不会被导入修改（只在单品里找目标、只新建单品）；任何已有商品编码都不会被修改
-（这里没有任何改已有商品 ``goods_code`` 的语句，新建时编码 = 款号）。提示与键冲突文案里的商品
+（这里没有任何改已有商品 ``goods_code`` 的语句）。提示与键冲突文案里的商品
 一律用显示名（简称，没填回落全称），不出现商品编码（FR-8）。
 """
 
@@ -26,6 +26,7 @@ from sqlalchemy.orm import aliased
 from app.core.audit import AuditService
 from app.modules.importer.compare import ValueKind, json_value
 from app.modules.importer.outcome import ImportRowContext
+from app.modules.product.goods_codes import generate_goods_code
 from app.modules.product.goods_models import GoodsMain, GoodsStyleItem
 from app.modules.product.goods_repository import GoodsRepository
 from app.modules.product.goods_schemas import goods_display_name
@@ -57,7 +58,7 @@ class GoodsAction(StrEnum):
     WRITE = "write"  # 写这个已有单品（比较 / 补空 / 覆盖）
     NONE = "none"  # 不写、不建（只有提示）
     KEY_CONFLICT = "key_conflict"  # 对 code_goods 记键冲突
-    CREATE = "create"  # 新建单品商品，编码 = 款号
+    CREATE = "create"  # 新建单品商品，优先以款号为编码
 
 
 @dataclass(frozen=True)
@@ -118,19 +119,18 @@ def decide_goods_target(
             GoodsAction.NONE, 3, None, (f"该款属于多个单品商品（{_names(singles)}），商品层未写入",)
         )
 
-    # 4. 本款只在套装里 → 不建（A6）
+    # 4. 本款只有套装：保留套装，并建立独立单品；不能把套装改成单品。
     if memberships:
-        return GoodsDecision(GoodsAction.NONE, 4, None, ("该款只在套装里，未建单品商品",))
+        return GoodsDecision(
+            GoodsAction.CREATE, 4, warnings=("已保留原套装，并为该款新建独立单品商品",)
+        )
 
-    # 5. 本款不属于任何商品，而编码 = 款号被不兼容的商品占用 → 键冲突（AC 25）
+    # 5. 内部编码已占用：保留原商品，用既有编码生成规则另建单品，不要求改真实款号。
     if code_goods is not None:
         return GoodsDecision(
-            GoodsAction.KEY_CONFLICT,
+            GoodsAction.CREATE,
             5,
-            code_goods,
-            conflict_message=(
-                f"款号对应的商品编码已被{_occupied_by(code_goods)}占用，未建单品商品"
-            ),
+            warnings=("已保留原商品，并为本款另行生成内部编码建立单品",),
         )
 
     # 6. 新建单品商品，编码 = 款号
@@ -207,16 +207,18 @@ async def create_single_goods(
     parsed: Mapping[str, Any],
     brand: Brand | None,
 ) -> GoodsMain:
-    """新建单品商品：编码 = 款号、全称 = 商品名称（截到 512）、简称 / 季节 / 品牌取本行（已过
+    """新建单品商品：编码优先款号、全称 = 商品名称（截到 512）、简称 / 季节 / 品牌取本行（已过
     ``sanitize_optional``，合法才有值）、一个成员行（单件成本 = 该款启用 SKU 的最高成本价）。
 
     审计 ``goods.create``（``actor_type="worker"``、``user_id`` = 导入人，值经 ``json_value``）。
     并发两批次同时建同一个编码 → 撞 ``uq_goods_main_code`` → 本行失败，重试走第 1 行。
     """
     title = str(parsed.get("style_name") or style.style_name)[:GOODS_TITLE_MAX_LEN]
+    repo = GoodsRepository(session)
+    goods_code, _ = await generate_goods_code(repo, [style.style_code])
     goods = GoodsMain(
         tenant_id=ctx.tenant_id,
-        goods_code=style.style_code,
+        goods_code=goods_code,
         goods_title=title,
         short_name=parsed.get("goods_short_name"),
         season=parsed.get("season"),
@@ -225,7 +227,6 @@ async def create_single_goods(
     )
     session.add(goods)
     await session.flush()
-    repo = GoodsRepository(session)
     repo.add_item(
         GoodsStyleItem(
             tenant_id=ctx.tenant_id,

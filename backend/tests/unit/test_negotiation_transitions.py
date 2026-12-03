@@ -158,12 +158,14 @@ def test_rejected_resubmits_original_and_never_copies() -> None:
     assert exc.value.code == "ILLEGAL_STATE_TRANSITION"
 
 
-def test_build_negotiation_doc_from_orm_and_row() -> None:
+@pytest.mark.parametrize("selection_pending", [None, False, True])
+def test_build_negotiation_doc_from_orm_and_row(selection_pending: bool | None) -> None:
     reviewer = uuid4()
     neg = Negotiation(
         tenant_id=uuid4(),
         blogger_id=uuid4(),
-        style_id=uuid4(),
+        style_id=None if selection_pending else uuid4(),
+        selection_pending=selection_pending,
         pr_id=PR_ID,
         cooperation_mode="置换",
         platform="抖音",
@@ -180,6 +182,7 @@ def test_build_negotiation_doc_from_orm_and_row() -> None:
     assert doc.owner_id == doc.negotiator_id == PR_ID
     assert doc.reviewed_by == reviewer
     assert doc.items_complete is False
+    assert doc.selection_pending is bool(selection_pending)
     assert doc.quote_amount == Decimal("0")
     assert doc.allowed_actions() == frozenset({"final_review", "comment"})
 
@@ -200,4 +203,6 @@ def test_build_negotiation_doc_from_orm_and_row() -> None:
             "receiver_address",
         )
     }
+    if selection_pending is not None:
+        row["selection_pending"] = selection_pending
     assert build_negotiation_doc(row, items_complete=False) == doc

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, Form, Select, Typography, type FormInstance } from "antd";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { accountLabel, getAccountGroup, resolveAccountQuote, type AccountSnapshot } from "@/features/blogger/accounts";
 import { AccountGroupModal } from "@/features/blogger/AccountGroupModal";
 import { extractErrorMessage } from "@/services/apiClient";
@@ -16,6 +16,7 @@ export function AccountSelection({form, enabled, snapshot, legacy, preserveSnaps
   onReference: (amount: string | null) => void;
   onPermissions: (write: boolean, ready: boolean) => void;
 }) {
+  const qc = useQueryClient();
   const bloggerId = Form.useWatch("blogger_id", form) as string | undefined;
   const selected = Form.useWatch("account_ids", form) as string[] | undefined;
   const [groupTarget, setGroupTarget] = useState<{id: string; nickname: string} | null>(null);
@@ -46,7 +47,7 @@ export function AccountSelection({form, enabled, snapshot, legacy, preserveSnaps
     reference_amount: snapshot.reference_amount,
     can_read_quote: group.data?.can_read_quote ?? false,
   } : quote.data;
-  const current = (group.data?.accounts ?? []).map(a => ({value: a.id, label: accountLabel(a), disabled: !a.available_for_new_cooperation && !ids.includes(a.id)}));
+  const current = (group.data?.accounts ?? []).map(a => ({value: a.id, label: `${accountLabel(a)}${!a.available_for_new_cooperation && !ids.includes(a.id) ? `（${a.unavailable_reason ?? "当前不可合作"}）` : ""}`, disabled: !a.available_for_new_cooperation && !ids.includes(a.id)}));
   const options = [...current, ...(snapshot?.accounts ?? []).filter(a => !current.some(c => c.value === a.account_id)).map(a => ({value: a.account_id, label: `${accountLabel(a)}（原约定）`, disabled: !ids.includes(a.account_id)}))];
   return <>
     <Form.Item name="account_ids" label="约定发布账号（支持双平台 / 多账号）" extra="选择同一人的具体发布账号，可跨平台或同平台多账号；全部约定账号完成发布后才能结款。" rules={[{type: "array", min: 1, max: 10, required: true, message: "请选择1到10个约定账号"}]}>
@@ -56,10 +57,11 @@ export function AccountSelection({form, enabled, snapshot, legacy, preserveSnaps
       }} />
     </Form.Item>
     {!!group.data && <Typography.Paragraph>
-      {!group.data.group && <Typography.Text type="secondary">还有其他平台账号？先关联同一人的已有账号，再在上方选择。</Typography.Text>}
+      {!group.data.group && <Typography.Text type="secondary">双平台合作可直接添加同一位博主的其他真实账号。</Typography.Text>}
       <Button type="link" onClick={() => setGroupTarget({id: bloggerId, nickname: group.data.accounts.find(a => a.id === bloggerId)?.nickname ?? "博主"})}>
-        {group.data.can_manage ? "关联 / 调整同人账号" : "查看同人账号"}
+        {group.data.can_link_accounts || group.data.can_manage ? "＋添加合作账号 / 管理关联" : "查看同人账号 / 添加条件"}
       </Button>
+      {group.data.accounts.some(a => !a.available_for_new_cooperation && a.unavailable_reason?.includes("认领")) && <a href="/bloggers" target="_blank" rel="noopener noreferrer">前往博主库认领缺少的账号</a>}
     </Typography.Paragraph>}
     <Form.Item label="主账号" extra="一张合作单仍计一篇；主账号用于归属和主发布记录。">
       <Select aria-label="主账号" value={bloggerId} options={options.filter(o => ids.includes(o.value))} onChange={id => {onSelectionChange(); form.setFieldValue("blogger_id", id);}} />
@@ -67,6 +69,11 @@ export function AccountSelection({form, enabled, snapshot, legacy, preserveSnaps
     {!preserveSnapshot && quote.isError ? <Alert type="error" showIcon message="暂未取得组合报价" description={extractErrorMessage(quote.error)} /> : !preserveSnapshot && quote.isFetching ? <Typography.Paragraph type="secondary">正在查询本次组合报价…</Typography.Paragraph> : preview && <Alert style={{marginBottom: 12}} showIcon type={preview.matched ? "info" : "warning"}
       message={!preview.can_read_quote ? "当前权限不可查看参考标价" : preview.matched && preview.reference_amount != null ? `${preserveSnapshot ? "约定时参考标价" : "本次参考标价"} ¥${preview.reference_amount}` : preserveSnapshot ? "约定时未设置参考标价，成交金额保持不变" : group.data?.group ? "尚未设置此组合报价，请填写本次成交金额" : "档案尚无报价，请填写本次成交金额"}
       description="成交金额以本次保存为准；未设置组合标价时不会把单账号价格自动相加。" />}
-    {groupTarget && <AccountGroupModal target={groupTarget} onClose={() => setGroupTarget(null)} />}
+    {groupTarget && <AccountGroupModal target={groupTarget} onClose={() => setGroupTarget(null)} onAccountAdded={(view, accountId) => {
+      qc.setQueryData(["blogger-account-group", bloggerId], view);
+      form.setFieldValue("account_ids", [...new Set([...ids, accountId])]);
+      onSelectionChange();
+      setGroupTarget(null);
+    }} />}
   </>;
 }

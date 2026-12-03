@@ -307,6 +307,17 @@ class StoreReport(BaseModel):
 # ----------------------------- 投产报表 ----------------------------- #
 
 
+class CooperationCostRow(BaseModel):
+    cooperation_goods_id: UUID | None = None
+    name: str
+    is_suit: bool = False
+    cooperations: int
+    quote_amount: Decimal
+    sample_cost: Decimal
+    return_freight: Decimal
+    total_cost: Decimal
+
+
 class ProductionRow(BaseModel):
     """投产报表一行 = 商品 × 渠道（7e R3，设计 2.3），套装合并成一行。
 
@@ -319,6 +330,8 @@ class ProductionRow(BaseModel):
     goods_title: str
     goods_short_name: str | None = None
     is_suit: bool = False
+    shared_sales: bool = False
+    cooperation_breakdown: list[CooperationCostRow] = Field(default_factory=list)
     # 商品含哪些款式货号；单品就是它自己那一个，套装是多个
     style_codes: list[str] = Field(default_factory=list)
     main_image_url: str | None = None

@@ -974,8 +974,10 @@ class TestEdit:
         same = await svc.update(n.id, NegotiationUpdate(remark="只改备注"), flow_users.pr)
         assert [(i.style_id, i.sku_id) for i in same.items] == [(world.style.id, world.sku.id)]
 
-        moved = await svc.update(n.id, NegotiationUpdate(style_id=suit.top.id), flow_users.pr)
-        # 上衣只在套装里：推定到套装，按 2 个成员重建空行
+        moved = await svc.update(
+            n.id, NegotiationUpdate(style_id=suit.top.id, goods_main_id=suit.suit.id), flow_users.pr
+        )
+        # 079：明确选择套装，按2个成员重建；单选款式不能反推成套装。
         assert moved.goods_main_id == suit.suit.id
         assert [(i.style_id, i.sku_id) for i in moved.items] == [
             (suit.top.id, None),
@@ -1246,6 +1248,7 @@ class TestSubmit:
         amended_account_snapshot = {**account_snapshot, "price_source": "manual"}
         snapshot = {
             "blogger_id": str(world.blogger.id),
+            "selection_pending": False,
             "style_id": str(world.style.id),
             "goods_main_id": None,
             "goods_items": [[str(world.style.id), str(world.sku.id)]],
@@ -1321,7 +1324,10 @@ class TestGoodsMembers:
                 "style_main_image_url": None,
             }
         ]
-        inferred = await svc.goods_members(style_id=suit.pants.id, goods_main_id=None)
+        unselected = await svc.goods_members(style_id=suit.pants.id, goods_main_id=None)
+        assert unselected.goods_main_id is None
+        assert [m.style_id for m in unselected.members] == [suit.pants.id]
+        inferred = await svc.goods_members(style_id=suit.pants.id, goods_main_id=suit.suit.id)
         assert inferred.goods_main_id == suit.suit.id
         assert [
             (m.style_id, m.display_short_name, m.style_main_image_url) for m in inferred.members

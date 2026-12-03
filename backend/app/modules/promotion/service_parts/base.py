@@ -296,7 +296,19 @@ class PromotionServiceBase:
         sample_cost: Decimal | None = None
         if goods_main_id is not None:
             sample_cost = await self._repo.sum_goods_sample_cost(goods_main_id)
-        if sample_cost is None and sku is not None:
+        # 套装缺任何一件成本均保持待补，不能用主款SKU冒充整套成本。
+        from app.modules.product.goods_models import GoodsMain
+
+        is_suit = (
+            bool(
+                await self._session.scalar(
+                    select(GoodsMain.is_suit).where(GoodsMain.id == goods_main_id)
+                )
+            )
+            if goods_main_id
+            else False
+        )
+        if sample_cost is None and sku is not None and not is_suit:
             sample_cost = sku.cost_price
 
         if mode is CooperationMode.BARTER:
@@ -1126,6 +1138,7 @@ class PromotionServiceBase:
             style_id=promotion.style_id,
             sku_id=promotion.sku_id,
             goods_main_id=promotion.goods_main_id,
+            sales_platform_product_id=promotion.sales_platform_product_id,
             blogger_id=promotion.blogger_id,
             blogger_nickname=blogger_info[0] if blogger_info else None,
             blogger_account=blogger_info[1] if blogger_info else None,

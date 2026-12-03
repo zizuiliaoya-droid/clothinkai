@@ -84,8 +84,9 @@ describe("describeDiff", () => {
   });
 
   it("第一次提交只有 snapshot：列提交时的值（id 类不列）；有 diff 时不再列 snapshot", () => {
-    const snap = { blogger_id: "b1", platform: "小红书", quote_amount: "300.00" };
-    expect(describeDiff({ snapshot: snap })).toEqual(["平台：小红书", "博主服务费：¥300.00"]);
+    const snap = { blogger_id: "b1", platform: "小红书", quote_amount: "300.00", selection_pending: true };
+    expect(describeDiff({ snapshot: snap })).toEqual(["平台：小红书", "博主服务费：¥300.00", "博主未选款：是"]);
+    expect(describeDiff({ diff: { selection_pending: { before: true, after: false } } })).toEqual(["博主未选款：是 → 否"]);
     expect(describeDiff({ snapshot: snap, diff: { platform: { before: "抖音", after: "小红书" } } })).toEqual([
       "平台：抖音 → 小红书",
     ]);

@@ -76,6 +76,7 @@ class TestNegotiationRoutes:
             assert resp.status_code == 200, (who, resp.text)
             assert resp.json() == {
                 "goods_main_id": None,
+                "sales_platform_product_id": None,
                 "members": [
                     {
                         "style_id": str(style.id),

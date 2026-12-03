@@ -24,6 +24,7 @@ const api = vi.hoisted(() => ({
   getNegotiation: vi.fn(),
   saveNegotiationReceiver: vi.fn(),
   confirmNegotiationReceiver: vi.fn(),
+  completeNegotiationSelection: vi.fn(),
   othersInProgress: vi.fn(),
   negotiationGoodsMembers: vi.fn(),
 }));
@@ -39,6 +40,11 @@ const GOODS_CODE = "GM-SUIT-20261001";
 const SKU_CODE = "SKU-7788-BLK-M";
 
 vi.mock("@/features/product/api", () => ({
+  getCooperationGoods: (id: string) => Promise.resolve({id, goods_title: "飞狐套装全称", is_suit: id !== "g-single",
+    items: [{style_id: "s-1", style_code: "STYLE-1", style_short_name: "飞狐短裙", style_name: "飞狐短裙全称", is_active: true},
+      {style_id: "s-2", style_code: "STYLE-2", style_short_name: "飞狐上衣", style_name: "飞狐上衣全称", is_active: true}].slice(0, id === "g-single" ? 1 : 2)}),
+  getGoodsSalesLinks: () => Promise.resolve([]),
+  listCooperationGoods: () => Promise.resolve({items: [{id: "g-single", is_suit: false, items: [{style_id: "s-1", style_code: "STYLE-1", style_short_name: "飞狐短裙", is_active: true}]}]}),
   listGoodsForStyle: () =>
     Promise.resolve([
       { goods_main_id: "g-1", goods_code: GOODS_CODE, goods_title: "飞狐套装全称", goods_short_name: "飞狐套装", is_suit: true },
@@ -186,6 +192,18 @@ function gateError(missing: { key: string; label: string }[]) {
 }
 
 describe("NegotiationFormModal", () => {
+  it("直接切换到单品只发送本单成员，清除旧销售链接后重新归集", async () => {
+    api.updateNegotiation.mockResolvedValue(row());
+    render(wrap(<NegotiationFormModal target={{editing: row({sales_platform_product_id: "pp-old"})}} onClose={() => {}} />));
+    await screen.findByText("白色 / S");
+    fireEvent.mouseDown(screen.getByLabelText("合作商品").closest(".ant-select-selector")!);
+    fireEvent.click(await screen.findByText("[单品] STYLE-1 飞狐短裙", {selector: ".ant-select-item-option-content span"}));
+    await waitFor(() => expect(screen.queryByText("飞狐上衣", {selector: ".ant-form-item-label label"})).toBeNull());
+    fireEvent.click(button("保存草稿"));
+    await waitFor(() => expect(api.updateNegotiation).toHaveBeenCalledWith("n-1", expect.objectContaining({goods_main_id: "g-single", style_id: "s-1", items: [{style_id: "s-1", sku_id: null}]})));
+    expect(api.updateNegotiation.mock.calls[0][1]).not.toHaveProperty("sales_platform_product_id");
+  });
+
   it("旧谈款在录入页补充双平台并保存具体账号及本次成交金额", async () => {
     accountAccess.grouped = true;
     api.updateNegotiation.mockResolvedValue(row());
@@ -303,7 +321,7 @@ describe("NegotiationFormModal", () => {
     expect(await screen.findByText("草稿·待补款")).toBeTruthy();
     fireEvent.click(button("保存并提交"));
     expect(await screen.findByText("还缺：款式")).toBeTruthy();
-    expect(screen.getByText("提交审核前必填")).toBeTruthy();
+    expect(screen.getByText(/直接选择单品或套装/)).toBeTruthy();
     expect(screen.queryByText(/缺：颜色尺码/)).toBeNull();
     expect(api.submitNegotiation).not.toHaveBeenCalled();
     fireEvent.click(button("保存草稿"));
@@ -316,12 +334,24 @@ describe("NegotiationFormModal", () => {
     api.updateNegotiation.mockResolvedValue(row({ style_id: null, goods_main_id: null, items: [] }));
     render(wrap(<NegotiationFormModal target={{ editing: row() }} onClose={() => {}} />));
     expect(await screen.findByText("白色 / S")).toBeTruthy();
-    const styleSelect = screen.getByLabelText("款式").closest(".ant-select")!;
+    const styleSelect = screen.getByLabelText("合作商品").closest(".ant-select")!;
     fireEvent.mouseDown(styleSelect.querySelector(".ant-select-clear")!);
     expect(await screen.findByText("草稿·待补款")).toBeTruthy();
     fireEvent.click(button("保存草稿"));
     await waitFor(() => expect(api.updateNegotiation).toHaveBeenCalledWith("n-1",
       expect.objectContaining({ style_id: null, goods_main_id: null, items: [] })));
+  });
+
+  it("勾选博主未选款后清掉原商品和SKU，允许保存并提交原单", async () => {
+    const selected = row({selection_pending: true, style_id: null, goods_main_id: null, items: []});
+    api.updateNegotiation.mockResolvedValue(selected);
+    api.submitNegotiation.mockResolvedValue({...selected, status: "主管待审"});
+    render(wrap(<NegotiationFormModal target={{editing: row()}} onClose={() => {}} />));
+    await screen.findByText("白色 / S");
+    fireEvent.click(screen.getByLabelText("博主未选款"));
+    fireEvent.click(button("保存并提交"));
+    await waitFor(() => expect(api.updateNegotiation).toHaveBeenCalledWith("n-1", expect.objectContaining({selection_pending: true, style_id: null, goods_main_id: null, items: []})));
+    await waitFor(() => expect(api.submitNegotiation).toHaveBeenCalledWith("n-1"));
   });
 
   it("未知服务费提交后缺项显示在表单，不把空值变成0", async () => {
@@ -548,6 +578,18 @@ describe("NegotiationReceiverModal", () => {
     actions: { receiver_save: { state: "enabled" as const }, receiver_confirm: { state: "enabled" as const } },
     fields: { receiver: { state: "edit" as const } },
   };
+
+  it("未选款时可保留地址但不能直接生成推广单，提供补选款入口", async () => {
+    const pending = row({status: "待补收货地址", selection_pending: true, style_id: null, items: [], ui: receiverUi,
+      receiver_name: "张三", receiver_phone: "13800000000", receiver_address: "杭州"});
+    api.getNegotiation.mockResolvedValue(pending);
+    render(wrap(<NegotiationReceiverModal target={{row: pending, action: {state: "enabled"}}} onClose={() => {}} />));
+    await screen.findByText("本份合作待选款");
+    fireEvent.click(button("确认并生成推广单"));
+    expect(await screen.findByText("请先确认本份选款，再生成推广单")).toBeTruthy();
+    expect(api.confirmNegotiationReceiver).not.toHaveBeenCalled();
+    expect(screen.getByRole("combobox", {name: "补选合作商品"})).toBeTruthy();
+  });
 
   it("主管代录：带出收货建议；颜色尺码未填只提示，二次确认后仍可生成推广单", async () => {
     useAuthStore.setState({

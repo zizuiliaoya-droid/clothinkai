@@ -42,6 +42,8 @@ async def test_attribution_pr_intersection_pagination_and_options(
                 goods_title=code,
                 season=season,
                 is_suit=suit,
+                # 本用例核对既有单品的历史回退；后来创建的商品不能接管旧单。
+                created_at=datetime(2025, 12, 1, tzinfo=UTC),
             )
             session.add(g)
             await session.flush()

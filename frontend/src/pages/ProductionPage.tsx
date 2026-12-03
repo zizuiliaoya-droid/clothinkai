@@ -252,6 +252,24 @@ export function ProductionPage() {
         dataSource={data?.items ?? []}
         scroll={{ x: scrollX }}
         pagination={false}
+        expandable={{
+          rowExpandable: row => !!row.shared_sales,
+          expandedRowRender: row => <>
+            <Alert type="info" showIcon style={{marginBottom: 12}}
+              message="共享链接的销售与站内花费只计一次，以下按实际合作商品拆分已发布成本。"
+              description="当前日报没有各组合的成交明细，因此不拆分组合销售额、投产或销售毛利。" />
+            <Table size="small" pagination={false} rowKey={part => part.cooperation_goods_id ?? part.name}
+              dataSource={row.cooperation_breakdown ?? []} columns={[
+                {title: "合作商品", dataIndex: "name"},
+                {title: "类型", render: (_, part) => part.is_suit ? "套装" : "单品"},
+                {title: "已发布合作数", dataIndex: "cooperations"},
+                {title: "服务费", dataIndex: "quote_amount", render: v => `¥${v}`},
+                {title: "衣服成本", dataIndex: "sample_cost", render: v => `¥${v}`},
+                {title: "寄回运费", dataIndex: "return_freight", render: v => `¥${v}`},
+                {title: "推广成本", dataIndex: "total_cost", render: v => `¥${v}`},
+              ]} />
+          </>,
+        }}
       />
 
       <Modal

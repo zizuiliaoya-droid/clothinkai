@@ -1,5 +1,7 @@
 """请求摘要、逐项隔离和动作重复项；不连接数据库。"""
 
+import hashlib
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
@@ -66,6 +68,33 @@ def test_hash_is_canonical_without_live_prices():
     explicit = NegotiationCreate(blogger_id=a, cooperation_mode="送拍", quote_amount=None)
     assert creation_request_hash(omitted, group) != creation_request_hash(explicit, group)
     assert creation_request_hash(omitted, group) != creation_request_hash(left, group)
+
+
+def test_078_preserves_saved_row_hash_and_distinguishes_pending_selection():
+    blogger, group = uuid4(), uuid4()
+    payload = NegotiationCreate(blogger_id=blogger, cooperation_mode="送拍")
+    legacy = {
+        "blogger_id": str(blogger),
+        "account_ids": [str(blogger)],
+        "style_id": None,
+        "goods_main_id": None,
+        "cooperation_mode": "送拍",
+        "platform": "小红书",
+        "scheduled_publish_date": None,
+        "quote_amount": None,
+        "remark": None,
+        "items": None,
+        "explicit_fields": [],
+        "creation_group_id": str(group),
+    }
+    digest = hashlib.sha256(
+        json.dumps(legacy, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+    ).hexdigest()
+    assert creation_request_hash(payload, group) == digest
+    assert (
+        creation_request_hash(payload.model_copy(update={"selection_pending": True}), group)
+        != digest
+    )
 
 
 @pytest.mark.parametrize("count", [0, 51])

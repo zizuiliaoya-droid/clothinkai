@@ -32,10 +32,12 @@ class NegotiationCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     blogger_id: UUID
+    selection_pending: bool = False
     account_ids: AccountIds | None = None
     style_id: UUID | None = None
     """草稿可不选款；未选款时商品为空、明细为空，提交前必须补齐。"""
     goods_main_id: UUID | None = None
+    sales_platform_product_id: UUID | None = None
     """谈的是哪个商品。不传由服务端按现有规则推定主商品（非套装优先）并写回谈款（N1）；
     款式不属于任何商品时留空、按单品建 1 行明细。款式同时属于单品与套装时由前端要求显式选。"""
 
@@ -60,9 +62,11 @@ class NegotiationUpdate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     blogger_id: UUID | None = None
+    selection_pending: bool | None = None
     account_ids: AccountIds | None = None
     style_id: UUID | None = None
     goods_main_id: UUID | None = None
+    sales_platform_product_id: UUID | None = None
     cooperation_mode: CooperationMode | None = None
     """草稿阶段可以改模式 —— PRD 只要求「生成推广单后不可改」，那层锁在推广单上。"""
 
@@ -72,6 +76,16 @@ class NegotiationUpdate(BaseModel):
     remark: str | None = None
     items: list[GoodsItemIn] | None = Field(default=None, max_length=10)
     """编辑时选的颜色尺码（偏差 4）。传了整组替换（款式集合 = 商品成员）；不传时只有换了款式 / 商品才按新成员重建空行。"""
+
+
+class NegotiationSelectionUpdate(BaseModel):
+    """审批后只补原先未选的商品，不允许携带费用、账号或合作模式变更。"""
+
+    model_config = ConfigDict(extra="forbid")
+    style_id: UUID
+    goods_main_id: UUID | None = None
+    sales_platform_product_id: UUID | None = None
+    items: list[GoodsItemIn] | None = Field(default=None, max_length=10)
 
 
 class NegotiationReviewRequest(BaseModel):
@@ -176,6 +190,7 @@ class NegotiationGoodsMembers(BaseModel):
     """
 
     goods_main_id: UUID | None = None
+    sales_platform_product_id: UUID | None = None
     members: list[GoodsMemberResponse]
 
 
@@ -191,6 +206,7 @@ class ReceiverSuggestion(BaseModel):
 
 
 class NegotiationResponse(BaseModel):
+    cooperation_label: str | None = None
     account_snapshot: AccountSnapshot | None = None
     model_config = ConfigDict(from_attributes=True)
 
@@ -203,10 +219,12 @@ class NegotiationResponse(BaseModel):
     """「复制为新谈款」的来源。"""
     blogger_id: UUID
     blogger_nickname: str | None = None
+    selection_pending: bool = False
     style_id: UUID | None
     style_code: str | None = None
     style_name: str | None = None
     goods_main_id: UUID | None = None
+    sales_platform_product_id: UUID | None = None
     goods_code: str | None = None
     goods_title: str | None = None
     goods_is_suit: bool = False

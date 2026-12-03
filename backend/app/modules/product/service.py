@@ -50,6 +50,9 @@ from app.modules.product.exceptions import (
     StyleHasActiveSkuError,
     StyleNotFoundError,
 )
+from app.modules.product.goods_codes import generate_goods_code
+from app.modules.product.goods_models import GoodsMain, GoodsStyleItem
+from app.modules.product.goods_repository import GoodsRepository
 from app.modules.product.images import resolve_style_image
 from app.modules.product.models import Sku, Style
 from app.modules.product.repository import (
@@ -117,6 +120,22 @@ class StyleService:
         )
         self._styles.add(style)
         await self._session.flush()
+
+        # 手工建款与导入一致：保留可独立选择的单品，不要求再建一次商品。
+        goods_code, _ = await generate_goods_code(
+            GoodsRepository(self._session), [style.style_code]
+        )
+        goods = GoodsMain(
+            tenant_id=style.tenant_id,
+            goods_code=goods_code,
+            goods_title=style.style_name,
+            is_suit=False,
+        )
+        self._session.add(goods)
+        await self._session.flush()
+        self._session.add(
+            GoodsStyleItem(tenant_id=style.tenant_id, goods_main_id=goods.id, style_id=style.id)
+        )
 
         # 审计：新建仅记录 style_code（敏感字段白名单）
         await self._audit.log(

@@ -160,6 +160,7 @@ class GoodsService:
                 style_id=r["style_id"],
                 style_code=r["style_code"],
                 style_name=r["style_name"],
+                style_short_name=r["style_short_name"],
                 single_goods_cost=r["single_goods_cost"],
                 sort_order=r["sort_order"],
                 is_active=r["is_active"],
@@ -306,6 +307,17 @@ class GoodsService:
         goods = await self._repo.get_by_id(goods_id)
         if goods is None:
             raise GoodsNotFoundError("商品不存在")
+        items = None
+        if payload.items is not None:
+            items = await self._validate_items(payload.items)
+            existing = await self._repo.list_items(goods.id)
+            if {item.style_id for item in existing} != {item.style_id for item in items}:
+                refs = await self._repo.reference_counts(goods.id)
+                if any(refs.values()):
+                    raise ValidationError(
+                        "该商品已用于谈款、推广或平台链接，不能更换成员；请另建单品或套装",
+                        code="GOODS_MEMBERS_IN_USE",
+                    )
         before: dict[str, Any] = {
             "goods_title": goods.goods_title,
             "short_name": goods.short_name,
@@ -325,8 +337,7 @@ class GoodsService:
             goods.remark = payload.remark
         if payload.is_active is not None:
             goods.is_active = payload.is_active
-        if payload.items is not None:
-            items = await self._validate_items(payload.items)
+        if items is not None:
             await self._write_items(goods, items)
         await self._session.flush()
         await self._audit.log(
@@ -381,8 +392,8 @@ class GoodsService:
     # read
     # ------------------------------------------------------------------ #
 
-    async def get(self, goods_id: UUID) -> GoodsMainResponse:
-        goods = await self._repo.get_by_id(goods_id)
+    async def get(self, goods_id: UUID, *, tenant_id: UUID | None = None) -> GoodsMainResponse:
+        goods = await self._repo.get_by_id(goods_id, tenant_id=tenant_id)
         if goods is None:
             raise GoodsNotFoundError("商品不存在")
         return await self._to_response(goods)
@@ -425,6 +436,7 @@ class GoodsService:
                             style_id=i["style_id"],
                             style_code=i["style_code"],
                             style_name=i["style_name"],
+                            style_short_name=i["style_short_name"],
                             single_goods_cost=i["single_goods_cost"],
                             sort_order=i["sort_order"],
                             is_active=i["is_active"],

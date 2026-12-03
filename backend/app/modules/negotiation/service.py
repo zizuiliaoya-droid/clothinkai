@@ -92,10 +92,12 @@ from app.modules.negotiation.schemas import (
     NegotiationRejectionItem,
     NegotiationResponse,
     NegotiationReviewRequest,
+    NegotiationSelectionUpdate,
     NegotiationUpdate,
     OthersInProgressItem,
     ReceiverSuggestion,
 )
+from app.modules.product.sales_links import resolve_sales_link
 from app.modules.promotion.display_name import normalize_goods_short_name
 from app.modules.promotion.enums import CooperationMode, ShipStatus
 from app.modules.promotion.exceptions import InvalidReceiverPhoneError, InvalidSkuReferenceError
@@ -235,6 +237,7 @@ def _submit_snapshot(
     quote = negotiation.quote_amount
     return {
         "blogger_id": str(negotiation.blogger_id),
+        "selection_pending": bool(negotiation.selection_pending),
         "style_id": str(negotiation.style_id) if negotiation.style_id else None,
         "goods_main_id": str(negotiation.goods_main_id) if negotiation.goods_main_id else None,
         "goods_items": [
@@ -375,6 +378,24 @@ class NegotiationService:
         state = ui_for(actor, doc)
         ctx = actor.field_ctx
         data = dict(row)
+        if row.get("goods_is_suit") and views:
+            data["cooperation_label"] = (
+                "（"
+                + " & ".join(
+                    f"{item.style_code} {item.style_short_name or item.style_name}"
+                    for item in views
+                )
+                + "）"
+            )
+        else:
+            data["cooperation_label"] = (
+                " ".join(
+                    str(value)
+                    for value in (row.get("style_code"), row.get("display_short_name"))
+                    if value
+                )
+                or None
+            )
         data["account_snapshot"] = visible_snapshot(row.get("account_snapshot"), ctx)
         if not can_read_field("promotion", "quote_amount", ctx):
             data["quote_amount"] = None
@@ -584,6 +605,10 @@ class NegotiationService:
         from app.modules.blogger.claim_access import ensure_new_cooperation_allowed
 
         await ensure_new_cooperation_allowed(self._session, user, payload.blogger_id)
+        if payload.selection_pending and (
+            payload.style_id or payload.goods_main_id or payload.items
+        ):
+            raise InvalidNegotiationStyleError("标记博主未选款时不能同时填写款式、商品或明细")
         goods_main_id = await self._resolve_goods(
             style_id=payload.style_id,
             goods_main_id=payload.goods_main_id,
@@ -591,6 +616,12 @@ class NegotiationService:
         )
         await self._validate_refs(
             blogger_id=payload.blogger_id, style_id=payload.style_id, goods_main_id=goods_main_id
+        )
+        sales_link_id = await resolve_sales_link(
+            self._session,
+            goods_main_id=goods_main_id,
+            selected_id=payload.sales_platform_product_id,
+            explicit="sales_platform_product_id" in payload.model_fields_set,
         )
         rows = await self._item_rows(
             goods_main_id=goods_main_id, style_id=payload.style_id, items=payload.items
@@ -612,8 +643,10 @@ class NegotiationService:
             tenant_id=user.tenant_id,
             line_id=uuid4(),
             blogger_id=payload.blogger_id,
+            selection_pending=payload.selection_pending,
             style_id=payload.style_id,
             goods_main_id=goods_main_id,
+            sales_platform_product_id=sales_link_id,
             pr_id=user.id,
             cooperation_mode=payload.cooperation_mode.value,
             platform=next(
@@ -691,8 +724,17 @@ class NegotiationService:
 
             await ensure_new_cooperation_allowed(self._session, user, blogger_id)
         style_id = payload.style_id if "style_id" in fields else negotiation.style_id
-        if style_id is None and negotiation.status != NegotiationStatus.DRAFT.value:
-            raise InvalidNegotiationStyleError("只有草稿可以暂不选款")
+        selection_pending = (
+            payload.selection_pending
+            if payload.selection_pending is not None
+            else negotiation.selection_pending
+        )
+        if (
+            style_id is None
+            and not selection_pending
+            and negotiation.status != NegotiationStatus.DRAFT.value
+        ):
+            raise InvalidNegotiationStyleError("请选款或明确标记博主未选款")
         if "goods_main_id" in fields or style_id != negotiation.style_id:
             goods_main_id = await self._resolve_goods(
                 style_id=style_id,
@@ -701,6 +743,8 @@ class NegotiationService:
             )
         else:
             goods_main_id = negotiation.goods_main_id
+        if selection_pending and (style_id or goods_main_id or payload.items):
+            raise InvalidNegotiationStyleError("标记博主未选款时不能同时填写款式、商品或明细")
         await self._validate_refs(
             blogger_id=blogger_id, style_id=style_id, goods_main_id=goods_main_id
         )
@@ -708,6 +752,16 @@ class NegotiationService:
             negotiation.style_id,
             negotiation.goods_main_id,
         )
+        sales_link_id = negotiation.sales_platform_product_id
+        if goods_changed or "sales_platform_product_id" in fields:
+            sales_link_id = await resolve_sales_link(
+                self._session,
+                goods_main_id=goods_main_id,
+                selected_id=payload.sales_platform_product_id,
+                explicit="sales_platform_product_id" in fields,
+                preserve_existing=not goods_changed
+                and payload.sales_platform_product_id == negotiation.sales_platform_product_id,
+            )
         rows: builtins.list[tuple[UUID, UUID | None]] | None = None
         if payload.items is not None or goods_changed:
             rows = await self._item_rows(
@@ -765,8 +819,10 @@ class NegotiationService:
             raise ValidationError("只有草稿可以暂不填写服务费")
         values: dict[str, Any] = {
             "blogger_id": blogger_id,
+            "selection_pending": selection_pending,
             "style_id": style_id,
             "goods_main_id": goods_main_id,
+            "sales_platform_product_id": sales_link_id,
             "cooperation_mode": mode.value,
             "quote_amount": quote,
             "account_snapshot": snapshot,
@@ -1082,6 +1138,74 @@ class NegotiationService:
         if denied:
             raise FieldPermissionDenied(fields=denied, entity="promotion")
 
+    async def select_goods(
+        self, negotiation_id: UUID, payload: NegotiationSelectionUpdate, user: User
+    ) -> NegotiationResponse:
+        """审批后补选一份合作的商品；仅未选款单可用，费用和审批结果不变。"""
+        await self._session.scalar(
+            select(Negotiation)
+            .where(Negotiation.id == negotiation_id, Negotiation.tenant_id == user.tenant_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        actor, negotiation, _views, _members = await self._load_for_action(negotiation_id, user)
+        require(
+            actor,
+            build_negotiation_doc(negotiation, items_complete=False),
+            "receiver_save",
+            gates=False,
+        )
+        if not negotiation.selection_pending or negotiation.style_id is not None:
+            raise ValidationError("本单已选款，不能通过补选款改变已审批的商品")
+        goods_main_id = await self._resolve_goods(
+            style_id=payload.style_id,
+            goods_main_id=payload.goods_main_id,
+            explicit="goods_main_id" in payload.model_fields_set,
+        )
+        await self._validate_refs(
+            blogger_id=negotiation.blogger_id,
+            style_id=payload.style_id,
+            goods_main_id=goods_main_id,
+        )
+        sales_link_id = await resolve_sales_link(
+            self._session,
+            goods_main_id=goods_main_id,
+            selected_id=payload.sales_platform_product_id,
+            explicit="sales_platform_product_id" in payload.model_fields_set,
+        )
+        rows = await self._item_rows(
+            goods_main_id=goods_main_id, style_id=payload.style_id, items=payload.items
+        )
+        updated = await self._repo.update_state(
+            negotiation_id=negotiation_id,
+            tenant_id=user.tenant_id,
+            from_statuses=(NegotiationStatus.RECEIVER_PENDING.value,),
+            pr_id=negotiation.pr_id,
+            values={
+                "style_id": payload.style_id,
+                "goods_main_id": goods_main_id,
+                "sales_platform_product_id": sales_link_id,
+                "selection_pending": False,
+            },
+        )
+        if updated is None:
+            raise NegotiationStateConflictError(details={"negotiation_id": str(negotiation_id)})
+        await self._repo.replace_items(
+            tenant_id=user.tenant_id, negotiation_id=negotiation_id, rows=rows
+        )
+        await self._audit.log(
+            action="negotiation.selection.complete",
+            resource="negotiation",
+            resource_id=negotiation_id,
+            after={
+                "style_id": str(payload.style_id),
+                "goods_main_id": str(goods_main_id) if goods_main_id else None,
+            },
+            user_id=user.id,
+        )
+        await self._session.commit()
+        return await self.get(negotiation_id, user)
+
     async def save_receiver(
         self, negotiation_id: UUID, payload: NegotiationReceiverUpdate, user: User
     ) -> NegotiationResponse:
@@ -1156,8 +1280,8 @@ class NegotiationService:
             )
         doc = build_negotiation_doc(negotiation, items_complete=_items_complete(views, members))
         require(actor, doc, "receiver_confirm", gates=False)
-        if negotiation.style_id is None or negotiation.quote_amount is None:
-            raise ValidationError("请先补齐款式和服务费后提交审核")
+        if negotiation.quote_amount is None:
+            raise ValidationError("请先补齐服务费后提交审核")
         self._require_receiver_write(actor, RECEIVER_FIELDS)
         name = _clean_receiver("receiver_name", payload.receiver_name, strict=False)
         phone = _clean_receiver("receiver_phone", payload.receiver_phone, strict=False)
@@ -1170,6 +1294,7 @@ class NegotiationService:
             ),
             "receiver_confirm",
         )
+        assert negotiation.style_id is not None  # receiver_confirm 的款式门槛已通过
         pr_user = await self._session.get(User, negotiation.pr_id)
         if pr_user is None:  # pr_id 是 RESTRICT 外键，正常走不到；真发生了说明数据被手工动过
             raise ValidationError(
@@ -1184,6 +1309,7 @@ class NegotiationService:
                 PromotionCreate(
                     style_id=negotiation.style_id,
                     goods_main_id=negotiation.goods_main_id,
+                    sales_platform_product_id=negotiation.sales_platform_product_id,
                     blogger_id=negotiation.blogger_id,
                     cooperation_mode=CooperationMode(negotiation.cooperation_mode),
                     platform=negotiation.platform,

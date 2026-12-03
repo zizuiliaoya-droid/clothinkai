@@ -54,6 +54,7 @@ class NegotiationDoc(FlowDocBase):
     receiver_name: str | None
     receiver_phone: str | None
     receiver_address: str | None
+    selection_pending: bool = False
 
     def allowed_actions(self) -> frozenset[str]:
         return TRANSITIONS.get(self.state, frozenset())
@@ -91,6 +92,11 @@ def build_negotiation_doc(source: Any, *, items_complete: bool) -> NegotiationDo
         owner_id=pr_id,
         negotiator_id=pr_id,
         items_complete=items_complete,
+        selection_pending=bool(
+            source.get("selection_pending", False)
+            if isinstance(source, Mapping)
+            else getattr(source, "selection_pending", False)
+        ),
         **{name: get(name) for name in _DOC_COLUMNS},
     )
 

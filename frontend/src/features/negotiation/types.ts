@@ -58,6 +58,7 @@ export interface ReceiverSuggestion {
 }
 
 export interface Negotiation {
+  selection_pending?: boolean;
   account_snapshot?: AccountSnapshot | null;
   comment_state?: import("@/features/flow/engagement").CommentState | null;
   follow_up?: import("@/features/flow/engagement").FollowUpState | null;
@@ -72,6 +73,8 @@ export interface Negotiation {
   style_code: string | null;
   style_name: string | null;
   goods_main_id: string | null;
+  sales_platform_product_id?: string | null;
+  cooperation_label?: string | null;
   goods_code: string | null;
   goods_title: string | null;
   goods_is_suit: boolean;
@@ -151,11 +154,13 @@ export interface NegotiationFilters {
 }
 
 export interface NegotiationCreate {
+  selection_pending?: boolean;
   account_ids?: string[];
   blogger_id: string;
   style_id?: string | null;
   /** 不传由后端按款式推定主商品并写回。 */
   goods_main_id?: string | null;
+  sales_platform_product_id?: string | null;
   cooperation_mode: CooperationMode;
   platform?: string;
   scheduled_publish_date?: string | null;
@@ -167,10 +172,12 @@ export interface NegotiationCreate {
 }
 
 export interface NegotiationUpdate {
+  selection_pending?: boolean;
   account_ids?: string[];
   blogger_id?: string;
   style_id?: string | null;
   goods_main_id?: string | null;
+  sales_platform_product_id?: string | null;
   cooperation_mode?: CooperationMode;
   platform?: string;
   scheduled_publish_date?: string | null;

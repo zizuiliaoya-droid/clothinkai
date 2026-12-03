@@ -226,12 +226,14 @@ def test_payment_qr_attachment_readable(
     assert attachment_readable(LineEventType.PROMOTION_METRICS_RECORDED, ctx) is True
 
 
-def test_pr3_payload_shapes_are_registered() -> None:
+@pytest.mark.parametrize("selection_pending", [False, True])
+def test_pr3_payload_shapes_are_registered(selection_pending: bool) -> None:
     """PR-3 已经在写的 payload（提交快照与 diff、收件 diff、定稿、复制、转交、建单）键都已登记。"""
     negotiation = SimpleNamespace(
         blogger_id=uuid4(),
-        style_id=uuid4(),
-        goods_main_id=uuid4(),
+        style_id=None if selection_pending else uuid4(),
+        goods_main_id=None if selection_pending else uuid4(),
+        selection_pending=selection_pending,
         cooperation_mode="置换",
         platform="小红书",
         scheduled_publish_date=date(2026, 10, 1),
@@ -240,6 +242,7 @@ def test_pr3_payload_shapes_are_registered() -> None:
     )
     view = SimpleNamespace(style_id=uuid4(), sku_id=uuid4())
     snapshot = _submit_snapshot(negotiation, [view])  # type: ignore[arg-type]
+    assert snapshot["selection_pending"] is selection_pending
     assert snapshot["account_snapshot"] is None
     assert_payload_registered(snapshot)
     # 真实旧单无账号约定；读取只省略这个空容器，其余PR3原始形状完整保留。

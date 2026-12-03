@@ -806,7 +806,7 @@ class TestCooperationMode:
             user = await factory.user(tenant_a, roles=[admin_role])
             top = await product_factory.style(style_code="CM_GIFT_TOP")
             skirt = await product_factory.style(style_code="CM_GIFT_SKIRT")
-            await self._goods_with_cost(
+            goods = await self._goods_with_cost(
                 session,
                 tenant_a,
                 (top, Decimal("72.50")),
@@ -819,6 +819,7 @@ class TestCooperationMode:
                 PromotionCreate(
                     cooperation_mode=CooperationMode.GIFT,
                     style_id=top.id,
+                    goods_main_id=goods.id,
                     blogger_id=blogger.id,
                     platform="小红书",
                     cooperation_date=date(2026, 7, 2),

@@ -168,6 +168,23 @@ async function waitRows() {
 }
 
 describe("ProductionPage 毛利三列按 capabilities.production_margin", () => {
+  it("共享销售链接展开实际合作费用，不展示组合成交毛利", async () => {
+    capsMock.mockResolvedValue(caps(true));
+    productionMock.mockResolvedValue(report({ items: [row({
+      shared_sales: true, goods_cost_total: null, gross_profit: null, gross_margin_rate: null,
+      cooperation_breakdown: [{ cooperation_goods_id: "suite", name: "上衣与长裤", is_suit: true,
+        cooperations: 2, quote_amount: "1400.00", sample_cost: "260.00", return_freight: "20.00", total_cost: "1680.00" }],
+    })] }));
+    const {container} = renderPage();
+    await waitRows();
+    fireEvent.click(container.querySelector(".ant-table-row-expand-icon")!);
+    expect(await screen.findByText("上衣与长裤")).toBeTruthy();
+    expect(screen.getByText("¥260.00")).toBeTruthy();
+    expect(screen.getByText("¥1680.00")).toBeTruthy();
+    expect(screen.getByText("当前日报没有各组合的成交明细，因此不拆分组合销售额、投产或销售毛利。")).toBeTruthy();
+    expect(screen.queryByText("¥303.00")).toBeNull();
+  });
+
   it("管理员（true）：三列表头都在、毛利有数", async () => {
     capsMock.mockResolvedValue(caps(true));
     productionMock.mockResolvedValue(report());

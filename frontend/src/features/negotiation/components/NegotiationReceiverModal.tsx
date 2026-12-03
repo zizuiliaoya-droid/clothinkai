@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, Form, Modal, Space, Spin, message, theme } from "antd";
 import { CheckCircleFilled } from "@ant-design/icons";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { FlowAction } from "@/features/flow/FlowAction";
 import type { GateMissingItem } from "@/features/flow/keys";
@@ -28,6 +28,8 @@ import type { NegotiationReceiverConfirm, NegotiationReceiverUpdate } from "../t
 import { ITEMS_OPTIONAL_HINT } from "../negotiationForm";
 import type { NegotiationDialogTarget } from "./ManagerReviewModal";
 import { useNegotiationFeedback } from "./useNegotiationFeedback";
+import { CompleteSelection } from "./CompleteSelection";
+import { useReadOnlySupport } from "@/stores/supportStore";
 
 type Props = {
   /** 菜单「录收货信息」「确认收货并生成推广单」打开；null = 弹窗关着。 */
@@ -45,6 +47,9 @@ const FIELD_MAP: Partial<Record<string, string>> = Object.fromEntries(RECEIVER_F
  */
 export function NegotiationReceiverModal({ target, onClose }: Props) {
   const { token } = theme.useToken();
+  const qc = useQueryClient();
+  const readOnly = useReadOnlySupport();
+  const [selectionBusy, setSelectionBusy] = useState(false);
   const navigate = useNavigate();
   const [form] = Form.useForm<ReceiverValues>();
   const { refresh, handleError } = useNegotiationFeedback();
@@ -137,6 +142,7 @@ export function NegotiationReceiverModal({ target, onClose }: Props) {
 
   function confirm() {
     if (!target || !ready || busy) return;
+    if (row?.selection_pending || !row?.style_id) {setRest("请先确认本份选款，再生成推广单"); return;}
     const body = receiverConfirmBody(form.getFieldsValue());
     // 先在前端查三项都填了（电话格式交给后端 ★⁴）
     const empty = RECEIVER_FIELDS.filter((f) => !body[f]);
@@ -155,37 +161,39 @@ export function NegotiationReceiverModal({ target, onClose }: Props) {
   }
 
   const proxy = row ? receiverProxyNotice(row, userId) : null;
-  const busy = saveMutation.isPending || confirmMutation.isPending;
+  const busy = selectionBusy || saveMutation.isPending || confirmMutation.isPending;
 
   return (
     <Modal
-      title="录收货信息"
+      title="补齐选款和收货信息"
       open={!!target}
-      onCancel={onClose}
+      onCancel={() => {if (!busy) onClose();}}
       destroyOnHidden
       width={560}
       footer={
         <Space wrap style={{ justifyContent: "flex-end" }}>
-          <Button onClick={onClose}>取消</Button>
+          <Button disabled={busy} onClick={onClose}>取消</Button>
           <FlowAction
             ui={ui}
             actionKey="receiver_save"
             label="保存"
             onClick={save}
-            buttonProps={{ loading: saveMutation.isPending }}
+            buttonProps={{ loading: busy }}
           />
           <FlowAction
             ui={ui}
             actionKey="receiver_confirm"
             label="确认并生成推广单"
             onClick={confirm}
-            buttonProps={{ type: "primary", loading: confirmMutation.isPending }}
+            buttonProps={{ type: "primary", loading: busy }}
           />
         </Space>
       }
     >
       {proxy && <Alert type="info" showIcon style={{ marginTop: 16 }} message={proxy} />}
       {prefill?.note && <Alert type="warning" showIcon style={{ marginTop: 12 }} message={prefill.note} />}
+      {ready && row?.selection_pending && <CompleteSelection key={row.id} row={row} disabled={busy || readOnly || ui?.actions?.receiver_save?.state !== "enabled"}
+        onBusyChange={setSelectionBusy} onSelected={saved => {qc.setQueryData(["negotiation", saved.id], saved); setRest(null); refresh();}} />}
       {ready && row && (!row.items.length || row.items.some(item => !item.sku_id)) && (
         <Alert type="warning" showIcon style={{ marginTop: 12 }} message={ITEMS_OPTIONAL_HINT}
           description="可先确认收货信息生成推广单，再到推广管理补齐颜色尺码后推送发货。" />

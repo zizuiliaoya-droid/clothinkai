@@ -185,6 +185,7 @@ export interface GoodsStyleItem {
   style_id: string;
   style_code: string | null;
   style_name: string | null;
+  style_short_name?: string | null;
   single_goods_cost: string | null;
   sort_order: number;
   is_active: boolean;
@@ -278,6 +279,33 @@ export async function listGoods(filters: GoodsFilters = {}): Promise<GoodsPage> 
 export async function getGoods(goodsId: string): Promise<Goods> {
   const resp = await apiClient.get<Goods>(`/api/goods/${goodsId}`);
   return resp.data;
+}
+
+/** PR选款专用只读投影：衣服成本不在此接口暴露。 */
+export async function listCooperationGoods(filters: GoodsFilters = {}): Promise<GoodsPage> {
+  return (await apiClient.get<GoodsPage>("/api/goods/cooperation-options", {params: filters})).data;
+}
+
+export async function getCooperationGoods(goodsId: string): Promise<Goods> {
+  return (await apiClient.get<Goods>(`/api/goods/cooperation-options/${goodsId}`)).data;
+}
+
+export interface GoodsSalesLink {
+  id: string;
+  platform: string;
+  platform_id: string;
+  channel: string;
+  goods_main_id: string;
+  title: string | null;
+  is_active?: boolean;
+}
+
+export async function getGoodsSalesLinks(goodsId: string): Promise<GoodsSalesLink[]> {
+  return (await apiClient.get<GoodsSalesLink[]>(`/api/goods/${goodsId}/sales-links`)).data;
+}
+
+export async function associatePlatformLink(payload: PlatformLinkCreate): Promise<PlatformLink> {
+  return (await apiClient.post<PlatformLink>("/api/platform-products/associate", payload)).data;
 }
 
 export async function createGoods(payload: GoodsCreate): Promise<Goods> {

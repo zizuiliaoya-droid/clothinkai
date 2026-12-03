@@ -680,8 +680,10 @@ class TestGoodsTarget:
         assert await env.conflicts(other) == []
 
     @pytest.mark.parametrize("occupied", ["deleted", "suit", "members"])
-    async def test_ac25_code_occupied_key_conflict(self, env: _Env, occupied: str) -> None:
-        """AC 25：本款不属于任何商品、编码 = 款号被不兼容的商品占用 → 不建不改，键冲突。"""
+    async def test_occupied_internal_code_creates_single_without_changing_existing_goods(
+        self, env: _Env, occupied: str
+    ) -> None:
+        """内部编码被已删、别款或套装占用：另建本款单品，不动占号商品。"""
         sid = await env.style("E")
         await env.sku("E1", sid)
         other_a = await env.style("EX")
@@ -696,18 +698,21 @@ class TestGoodsTarget:
         snapshot = await env.goods_row(env.sc("E"))
         batch_id, result = await env.run([env.row("E", "E1", 商品简称="简")])
         assert result["status"] == "completed"
-        assert await env.goods_codes() == before  # 不新建、编码都不变（AC 28）
+        codes = await env.goods_codes()
+        assert set(before).issubset(set(codes))
+        assert len(codes) == len(before) + 1
+        created = await env.goods_row(f"{env.sc('E')}-2")
+        assert created.is_suit is False and created.short_name == "简"
         after = await env.goods_row(env.sc("E"))
         assert (after.short_name, after.is_deleted, after.updated_at) == (
             snapshot.short_name,
             snapshot.is_deleted,
             snapshot.updated_at,
         )
-        [c] = await env.conflicts(code_goods)
-        assert (c.status, c.kind, c.fields) == ("pending", "key", [])
-        assert "占用" in c.message and "未建单品商品" in c.message
+        assert await env.conflicts(code_goods) == []
         [job] = await env.jobs(batch_id)
-        assert job.status == "conflict"
+        assert job.status != "failed"
+        assert "已保留原商品，并为本款另行生成内部编码建立单品" in _warnings(job)
 
     async def test_n12_deleted_code_goods_writes_x2(self, env: _Env) -> None:
         """N12：软删的 X + 在用单品 X-2（成员 X）→ 写 X-2，没有键冲突，有提示。"""
@@ -723,14 +728,18 @@ class TestGoodsTarget:
         assert await env.conflicts(deleted) == []
         assert await env.conflicts(x2) == []
 
-    async def test_ac26_suit_untouched_and_suit_only_style_not_created(self, env: _Env) -> None:
-        """AC 26：套装字段 / 成员 / 成本都不变；只在套装里的款不建单品商品（有提示）。"""
+    @pytest.mark.parametrize("suit_uses_style_code", [False, True])
+    async def test_suit_untouched_and_suit_only_styles_get_single_goods(
+        self, env: _Env, suit_uses_style_code: bool
+    ) -> None:
+        """套装字段、成员与成本不变；导入为每款建立独立单品，套装占用款号时另取编码。"""
         sa = await env.style("G")
         sb = await env.style("H")
         await env.sku("G1", sa)
         await env.sku("H1", sb)
-        suit = await env.goods(f"SUIT-{env.suffix}", [sa, sb], title="套装", cost=Decimal("30.00"))
-        before_suit = await env.goods_row(f"SUIT-{env.suffix}")
+        suit_code = env.sc("G") if suit_uses_style_code else f"SUIT-{env.suffix}"
+        suit = await env.goods(suit_code, [sa, sb], title="套装", cost=Decimal("30.00"))
+        before_suit = await env.goods_row(suit_code)
         before_items = await env.goods_items(suit)
         before_codes = await env.goods_codes()
         batch_id, result = await env.run(
@@ -740,14 +749,24 @@ class TestGoodsTarget:
             ]
         )
         assert result["status"] == "completed"
-        after_suit = await env.goods_row(f"SUIT-{env.suffix}")
+        after_suit = await env.goods_row(suit_code)
         assert tuple(after_suit) == tuple(before_suit)
         assert await env.goods_items(suit) == before_items
-        assert await env.goods_codes() == before_codes
+        g_code = f"{env.sc('G')}-2" if suit_uses_style_code else env.sc("G")
+        assert {code for _, code in await env.goods_codes()} == {
+            code for _, code in before_codes
+        } | {g_code, env.sc("H")}
+        assert (await env.goods_row(g_code)).is_suit is False
+        assert (await env.goods_row(env.sc("H"))).is_suit is False
         for job in await env.jobs(batch_id):
             assert job.status != "failed"
-            assert "该款只在套装里，未建单品商品" in _warnings(job)
+            assert "已保留原套装，并为该款新建独立单品商品" in _warnings(job)
         assert await env.conflicts(suit) == []
+        # 再导入复用单品，不重复建档，也不把单品字段回写套装。
+        codes = await env.goods_codes()
+        await env.run([env.row("G", "G1", 商品简称="想改套装", 成本价="99")])
+        assert await env.goods_codes() == codes
+        assert tuple(await env.goods_row(suit_code)) == tuple(before_suit)
 
     async def test_ac27_brand_not_in_dict(self, env: _Env) -> None:
         """AC 27：品牌在字典里找不到（或已停用）→ 不写品牌、行不失败、有提示。"""

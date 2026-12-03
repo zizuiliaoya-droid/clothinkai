@@ -33,6 +33,11 @@ class AccountGroupInput(BaseModel):
     account_ids: AccountIds
 
 
+class AccountLinkInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    account_id: UUID
+
+
 class AccountQuoteInput(BaseModel):
     account_ids: AccountIds
     amount: Amount
@@ -57,6 +62,7 @@ class AccountOption(BaseModel):
     account: str
     nickname: str
     available_for_new_cooperation: bool
+    unavailable_reason: str | None = None
 
 
 class AccountGroupView(BaseModel):
@@ -66,6 +72,10 @@ class AccountGroupView(BaseModel):
     can_read_quote: bool
     can_write_quote: bool
     can_write_amount: bool
+    can_link_accounts: bool = False
+    link_blocked_reason: str | None = None
+    can_create_account: bool = False
+    new_account_requires_work_wechat: bool = False
 
 
 class AccountQuoteResolve(BaseModel):

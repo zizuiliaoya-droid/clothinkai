@@ -19,6 +19,7 @@ from app.modules.report.advanced_repository import (
     ProductionRepository,
 )
 from app.modules.report.advanced_schemas import (
+    CooperationCostRow,
     ProductionReport,
     ProductionRow,
     ProductionTrend,
@@ -199,6 +200,12 @@ class ProductionService:
             )
             goods_ids = list({r["goods_id"] for r in (*cur_rows, *prev_rows)})
             links = await self._repo.link_counts(tenant_id=tenant_id, goods_ids=goods_ids)
+            breakdown = await self._repo.cooperation_breakdown(
+                tenant_id=tenant_id,
+                date_from=cur_from,
+                date_to=cur_to,
+                goods_ids=[r["goods_id"] for r in cur_rows if r.get("shared_sales")],
+            )
             # 成本读取时现算（不进汇总表）：汇总 / 实时两路共用这一条
             unit_costs = (
                 await self._repo.goods_unit_costs(tenant_id=tenant_id, goods_ids=goods_ids)
@@ -211,6 +218,11 @@ class ProductionService:
         extra_attached: set[str] = set()
         for r in cur_rows:
             row = self._to_row(r, exclude_brushing, links)
+            row.cooperation_breakdown = [
+                CooperationCostRow.model_validate(part)
+                for part in breakdown
+                if part["sales_goods_id"] == row.goods_id and part["channel"] == row.channel
+            ]
             self._attach_recent7(row, recent7.get((r["goods_id"], r["channel"])), exclude_brushing)
             # extra 是按商品聚合的（不分渠道），只挂在该商品的第一行（普通在前），
             # 否则直播行会把同一份数再显示 / 导出一遍
@@ -233,6 +245,9 @@ class ProductionService:
     @staticmethod
     def _attach_margin(row: ProductionRow, unit_cost: Decimal | None) -> None:
         """毛利三列（只在 ``show_margin`` 时调）；成本缺 → 三列都 None。"""
+        if row.shared_sales:
+            # 只有平台ID日报，不能知道单品/套装各卖几件，不能用某个组合成本乘全链接销量。
+            return
         row.goods_cost_total, row.gross_profit, row.gross_margin_rate = style_roi.gross_margin(
             row.confirmed_amount, row.pay_orders, unit_cost
         )
@@ -373,6 +388,7 @@ class ProductionService:
             goods_title=r["goods_title"],
             goods_short_name=r["goods_short_name"],
             is_suit=bool(r.get("is_suit")),
+            shared_sales=bool(r.get("shared_sales")),
             style_codes=style_codes_raw.split(",") if style_codes_raw else [],
             main_image_url=main_image_url,
             channel=channel,

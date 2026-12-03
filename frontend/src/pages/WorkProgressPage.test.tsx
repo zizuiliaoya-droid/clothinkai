@@ -364,7 +364,7 @@ function serveGoods(all: WorkProgressGoodsRow[], unassigned: WorkProgressGoodsRo
   );
 }
 
-const cardsRegion = () => screen.findByRole("region", { name: "单品汇总" });
+const cardsRegion = () => screen.findByRole("region", { name: "合作商品汇总" });
 const DRILL_BUTTON = /^查看 .+ 的推广单$/;
 
 describe("WorkProgressPage 单品卡片", () => {
@@ -455,7 +455,7 @@ describe("WorkProgressPage 单品卡片", () => {
     );
     serveWeeks(WEEK_ROWS);
     renderPage();
-    const region = await screen.findByRole("region", { name: "单品汇总" });
+    const region = await screen.findByRole("region", { name: "合作商品汇总" });
     // 非 403 重试一次后才落到错误，放宽等待
     const alert = await within(region).findByRole("alert", {}, { timeout: 4000 });
     expect(alert.textContent).toContain("单品服务暂不可用");
@@ -562,7 +562,7 @@ describe("WorkProgressPage 周明细", () => {
     const alert = await within(region).findByRole("alert", {}, { timeout: 4000 });
     expect(alert.textContent).toContain("周明细加载失败");
     expect(screen.queryByText("没有权限查看工作进度表")).toBeNull();
-    expect(within(await screen.findByRole("region", { name: "单品汇总" })).queryByRole("alert")).toBeNull();
+    expect(within(await screen.findByRole("region", { name: "合作商品汇总" })).queryByRole("alert")).toBeNull();
   });
 });
 

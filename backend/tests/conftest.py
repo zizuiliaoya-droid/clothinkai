@@ -620,6 +620,7 @@ async def promotion_factory(session: AsyncSession, tenant_a: Any) -> Any:
                 {
                     "sku_id",
                     "goods_main_id",
+                    "sales_platform_product_id",
                     "pr_id",
                     "internal_code",
                     "style_code_snapshot",
@@ -703,6 +704,7 @@ async def promotion_factory(session: AsyncSession, tenant_a: Any) -> Any:
                     # 不默认推定商品归属：工厂保持"未指定"，让报表走兜底路径，
                     # 需要显式归属的测试自己传 goods_main_id
                     goods_main_id=kw.get("goods_main_id"),
+                    sales_platform_product_id=kw.get("sales_platform_product_id"),
                     blogger_id=blogger.id,
                     pr_id=kw.get("pr_id", pr.id if pr else None),
                     internal_code=kw.get(
@@ -855,6 +857,7 @@ async def negotiation_factory(session: AsyncSession, tenant_a: Any) -> Any:
                     "created_at",
                     "updated_at",
                     "goods_main_id",
+                    "sales_platform_product_id",
                     "pr_id",
                     "promotion_id",
                     "line_id",
@@ -864,6 +867,7 @@ async def negotiation_factory(session: AsyncSession, tenant_a: Any) -> Any:
                     "creation_group_id",
                     "creation_pr_id",
                     "creation_request_hash",
+                    "selection_pending",
                     "cooperation_mode",
                     "platform",
                     "scheduled_publish_date",

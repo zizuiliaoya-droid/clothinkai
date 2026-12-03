@@ -98,7 +98,7 @@ function GoodsTable({
           type="error"
           showIcon
           style={{ marginBottom: 12 }}
-          message={extractErrorMessage(error, "单品汇总加载失败")}
+          message={extractErrorMessage(error, "合作商品汇总加载失败")}
         />
       ) : null}
       <Table<WorkProgressGoodsRow>
@@ -135,7 +135,7 @@ export function WorkProgressGoodsModal({ open, params, onClose, onDrill }: Props
   return (
     <Modal
       open={open}
-      title="单品汇总（全部商品）"
+      title="合作商品汇总（全部商品）"
       onCancel={onClose}
       footer={null}
       width={900}

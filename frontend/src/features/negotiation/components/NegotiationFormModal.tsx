@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, DatePicker, Form, Input, InputNumber, Modal, Select, Space, message } from "antd";
+import { Alert, Button, Checkbox, DatePicker, Form, Input, InputNumber, Modal, Select, Space, message } from "antd";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import { BloggerSelect } from "@/components/RemoteSelect/BloggerSelect";
-import { StyleSelect } from "@/components/RemoteSelect/StyleSelect";
+import { CooperationGoodsSelect } from "@/components/RemoteSelect/CooperationGoodsSelect";
+import { SalesLinkSelect } from "@/components/RemoteSelect/SalesLinkSelect";
 import { PLATFORMS } from "@/features/common/platforms";
 import type { GateMissingItem } from "@/features/flow/keys";
-import { listGoodsForStyle, type GoodsOption } from "@/features/product/api";
+import { getCooperationGoods, getGoodsSalesLinks } from "@/features/product/api";
+import { defaultSalesLink } from "@/features/product/cooperationGoods";
 import { GoodsItemsFields } from "@/features/promotion/components/GoodsItemsFields";
-import { goodsNameLabel } from "@/features/promotion/goodsLabel";
 import { COOPERATION_MODES, COOPERATION_MODE_HINT } from "@/features/promotion/listConstants";
 import type { GoodsMember } from "@/features/promotion/types";
 import {
   createNegotiation,
-  negotiationGoodsMembers,
   othersInProgress,
   submitNegotiation,
   updateNegotiation,
@@ -21,6 +21,7 @@ import {
 import { othersInProgressLines, rejectionDeadline } from "../negotiationDialogs";
 import {
   GOODS_REBUILT_HINT,
+  cooperationGoodsFields,
   ITEMS_OPTIONAL_HINT,
   SUBMIT_GATE_LABEL,
   membersFromItems,
@@ -68,7 +69,7 @@ class StageError extends Error {
 }
 
 /**
- * 谈款新建 / 编辑（流程线 8.3）：博主 → 款式 → 商品（多个才出下拉）→ 每个成员一行颜色尺码 → 模式、平台、约定发布、服务费、备注。
+ * 谈款新建 / 编辑：博主 → 合作单品/套装 → 每个成员颜色尺码 → 模式、平台、约定发布、服务费。
  * 「保存草稿」不卡缺项；「保存并提交」先在前端查 ★¹，缺的标红不发请求；后端 422 的 missing 同样标回字段。
  * 老板退回的单顶部只读显示退回意见；同一博主别的 PR 在谈时顶部黄色提示（不拦）。不显示商品编码与 SKU 编码（规-1）。
  */
@@ -105,6 +106,7 @@ export function NegotiationFormModal({ target, onClose, onPrepare }: Props) {
 
   const bloggerId = Form.useWatch("blogger_id", form) as string | undefined;
   const styleId = Form.useWatch("style_id", form) as string | undefined;
+  const selectionPending = Form.useWatch("selection_pending", form) as boolean | undefined;
   const formGoods = Form.useWatch("goods_main_id", form) as string | undefined;
   const platform = Form.useWatch("platform", form) as string | undefined;
   const mode = Form.useWatch("cooperation_mode", form) as string | undefined;
@@ -145,34 +147,17 @@ export function NegotiationFormModal({ target, onClose, onPrepare }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target, form]);
 
-  // 款式归属的商品：只有一个自动选中、不出下拉；同一款既单卖又进套装时必选
-  const { data: goodsList } = useQuery({
-    queryKey: ["goods", "by-style", styleId],
-    enabled: open && !!styleId,
-    queryFn: () => listGoodsForStyle(styleId!),
-  });
-  const goodsChoiceNeeded = (goodsList?.length ?? 0) > 1;
-  useEffect(() => {
-    if (goodsList?.length === 1 && form.getFieldValue("goods_main_id") !== goodsList[0].goods_main_id) {
-      form.setFieldValue("goods_main_id", goodsList[0].goods_main_id);
-    }
-  }, [goodsList, form]);
-  const goodsForMembers = goodsChoiceNeeded ? (formGoods ?? null) : (goodsList?.[0]?.goods_main_id ?? null);
-  const membersEnabled = open && !!styleId && !!goodsList && (!goodsChoiceNeeded || !!formGoods);
-
-  // 明细该有哪几行（套装按启用成员）；款式集合变了整组清空并提示
-  const { data: membersData } = useQuery({
-    queryKey: ["negotiation-goods-members", styleId, goodsForMembers],
-    enabled: membersEnabled,
-    queryFn: () => negotiationGoodsMembers(styleId!, goodsForMembers),
-  });
+  const goodsQuery = useQuery({queryKey: ["goods", "cooperation-detail", formGoods],
+    enabled: open && !!formGoods, queryFn: () => getCooperationGoods(formGoods!)});
+  const salesQuery = useQuery({queryKey: ["goods", "sales-links", formGoods],
+    enabled: open && !!formGoods, queryFn: () => getGoodsSalesLinks(formGoods!)});
+  // 只按所选合作商品构建成员，不再从任一成员反推单品或套装。
   useEffect(() => {
     if (!open) return;
     let found: GoodsMember[] | null = null;
     // 初始化 effect 已写入表单时，useWatch 可能尚未刷新，不能误清原有颜色尺码。
     if (!form.getFieldValue("style_id")) found = [];
-    else if (membersData && membersEnabled) found = membersData.members;
-    else if (goodsChoiceNeeded && !formGoods) found = [];
+    else if (goodsQuery.data && formGoods) found = cooperationGoodsFields(goodsQuery.data).members;
     if (!found) return;
     const next = found;
     const prev = membersRef.current;
@@ -186,7 +171,7 @@ export function NegotiationFormModal({ target, onClose, onPrepare }: Props) {
       setMembersBoth(next);
     }
     if (result.rebuilt) setRebuilt(true);
-  }, [open, styleId, membersData, membersEnabled, goodsChoiceNeeded, formGoods, form]);
+  }, [open, styleId, goodsQuery.data, formGoods, form]);
 
   // 同一博主有别的 PR 在谈：只提示，不拦保存和提交（7c-16）
   const { data: others } = useQuery({
@@ -247,7 +232,7 @@ export function NegotiationFormModal({ target, onClose, onPrepare }: Props) {
     // validateFields 只回注册过的字段：只有一个商品时 goods_main_id 没有下拉，明细整组也在 store 里
     values = { ...(form.getFieldsValue(true) as NegotiationFormValues), ...values, items: form.getFieldValue("items") };
     if (mode === "submit") {
-      const local = negotiationSubmitMissing(values, membersRef.current);
+      const local = negotiationSubmitMissing(values);
       if (local.length) {
         markMissing(local, membersRef.current);
         return;
@@ -330,14 +315,15 @@ export function NegotiationFormModal({ target, onClose, onPrepare }: Props) {
           description={rest ?? "补齐标红的项再提交；只保存草稿不用填全。"}
         />
       )}
-      {!returned && !styleId && (
-        <Alert type="info" showIcon style={{ marginTop: 12 }} message="草稿·待补款"
-          description="可先保存合作意向，补齐款式、约定发布时间和服务费后再提交审核；颜色尺码在推送仓库前补齐。" />
+      {!styleId && (
+        <Alert type="info" showIcon style={{ marginTop: 12 }} message={selectionPending ? "博主未选款 · 可先审批合作" : "草稿·待补款"}
+          description="尚未选款时勾选“博主未选款”，先审批本份合作的账号、日期和费用；审批后补选款，推送仓库前补齐颜色尺码。独立发文和结款的多个款请分别建单。" />
       )}
       {styleId && negotiationItemsIncomplete(members, items) && (
         <Alert type="warning" showIcon style={{ marginTop: 12 }} message={ITEMS_OPTIONAL_HINT} />
       )}
       <Form form={form} layout="vertical" style={{ marginTop: 16 }}>
+        <Form.Item name="style_id" hidden><Input /></Form.Item>
         <Form.Item name="platform" label="主账号平台" extra="用于筛选主账号；双平台合作在下方选择约定发布账号。" required style={{ maxWidth: 340 }}>
           <Select options={PLATFORMS.map((p) => ({ label: p, value: p }))} onChange={() => {
             form.setFieldValue("blogger_id", undefined);
@@ -365,41 +351,44 @@ export function NegotiationFormModal({ target, onClose, onPrepare }: Props) {
         </Form.Item>
         <AccountSelection form={form} enabled={open} snapshot={editing?.account_snapshot} legacy={legacy && !selectionEdited} preserveSnapshot={!selectionEdited && !!editing?.account_snapshot}
           onSelectionChange={selectionChanged} onReference={receiveReference} onPermissions={receivePermissions} />
-        <Form.Item name="style_id" label="款式" extra="提交审核前必填" required={false} rules={[{ required: returned, message: "请选择款式" }]}>
-          <StyleSelect
-            allowClear={!returned}
-            selected={
-              editing?.style_id
-                ? {
-                    value: editing.style_id,
-                    // 与下拉选项同一写法（货号 + 款名，8.8 货号保留）
-                    label: `${editing.style_code ?? ""} ${editing.style_name ?? ""}`.trim() || editing.style_id,
-                  }
-                : target?.prepared?.values.style_id ? {value: target.prepared.values.style_id, label: target.prepared.styleLabel} : null
+        <Form.Item name="selection_pending" valuePropName="checked">
+          <Checkbox onChange={e => {
+            if (e.target.checked) {
+              form.setFieldsValue({style_id: null, goods_main_id: null, sales_platform_product_id: null, items: {}});
+              form.setFieldValue("items", {});
+              form.setFields([{name: "goods_main_id", errors: []}]);
+              setMembersBoth([]);
             }
-            onChange={() => {
-              form.setFieldValue("goods_main_id", undefined);
+          }}>博主未选款</Checkbox>
+        </Form.Item>
+        <Form.Item name="goods_main_id" label="合作商品" extra="直接选择单品或套装；独立发文、独立结款的商品请分别建单。尚未选款可勾选上方选项。" required={false}>
+          <CooperationGoodsSelect
+            allowClear
+            disabled={selectionPending}
+            selected={
+              editing?.goods_main_id
+                ? {
+                    value: editing.goods_main_id,
+                    label: editing.cooperation_label || editing.display_short_name || editing.goods_title || "原合作商品",
+                  }
+                : target?.prepared?.values.goods_main_id ? {value: target.prepared.values.goods_main_id, label: target.prepared.styleLabel} : null
+            }
+            onChange={(id, option) => {
+              form.setFieldsValue({style_id: option ? cooperationGoodsFields(option.goods).style_id : null,
+                goods_main_id: id ?? null, sales_platform_product_id: undefined, items: {}});
               form.setFieldValue("items", {});
               setMembersBoth([]);
             }}
           />
         </Form.Item>
-        {goodsChoiceNeeded && (
-          <Form.Item
-            name="goods_main_id"
-            label="商品"
-            tooltip="这个款式既单卖又进了套装，谈的是哪个商品由你决定"
-            rules={[{ required: true, message: "请选择商品" }]}
-          >
-            <Select
-              placeholder="选择商品"
-              options={(goodsList ?? []).map((g: GoodsOption) => ({
-                label: goodsNameLabel(g),
-                value: g.goods_main_id,
-              }))}
-            />
-          </Form.Item>
-        )}
+        {editing?.style_id && !editing.goods_main_id && !formGoods && !selectionPending && <Alert type="info" message={`原合作款式：${editing.style_code ?? ""} ${editing.style_name ?? ""}。保留原单品，重新选择合作商品才会变更。`} />}
+        <Form.Item name="sales_platform_product_id" label={formGoods ? "销售归集链接" : undefined}
+          rules={[{validator: async (_, value) => {
+            if (value === undefined && salesQuery.data?.some(link => link.is_active !== false) && !defaultSalesLink(salesQuery.data)) throw new Error("请选择本份合作的销售归集链接");
+          }}]}>
+          <SalesLinkSelect goodsId={formGoods} disabled={selectionPending} />
+        </Form.Item>
+        {goodsQuery.isError && <Alert type="error" message="合作商品读取失败，请重新选择后重试" />}
         {rebuilt && (
           <Alert type="info" showIcon style={{ marginBottom: 12 }} message={GOODS_REBUILT_HINT} />
         )}

@@ -87,14 +87,14 @@ class TestSixRows:
     def test_row4_only_in_suit(self) -> None:
         suit = _g("SUIT-1074568657697", "套装", suit=True, members=2)
         d = decide_goods_target(None, (suit,))
-        assert (d.action, d.rule) == (GoodsAction.NONE, 4)
-        assert d.warnings == ("该款只在套装里，未建单品商品",)
+        assert (d.action, d.rule) == (GoodsAction.CREATE, 4)
+        assert d.warnings == ("已保留原套装，并为该款新建独立单品商品",)
 
     def test_row5_occupied_and_no_membership(self) -> None:
         code_goods = _code_goods("suit")
         d = decide_goods_target(code_goods, ())
-        assert (d.action, d.rule, d.target) == (GoodsAction.KEY_CONFLICT, 5, code_goods)
-        assert d.conflict_message == "款号对应的商品编码已被套装占用，未建单品商品"
+        assert (d.action, d.rule, d.target) == (GoodsAction.CREATE, 5, None)
+        assert d.conflict_message is None
 
     def test_row6_create(self) -> None:
         d = decide_goods_target(None, ())
@@ -123,10 +123,9 @@ class TestOccupiedOrder:
     def test_occupied_without_membership_goes_row5(self, kind: str) -> None:
         code_goods = _code_goods(kind)
         d = decide_goods_target(code_goods, ())
-        assert (d.action, d.rule) == (GoodsAction.KEY_CONFLICT, 5)
-        assert d.conflict_message == (
-            f"款号对应的商品编码已被{_OCCUPIED_TEXT[kind]}占用，未建单品商品"
-        )
+        assert (d.action, d.rule) == (GoodsAction.CREATE, 5)
+        assert d.conflict_message is None
+        assert d.warnings == ("已保留原商品，并为本款另行生成内部编码建立单品",)
         _no_codes(d, code_goods)
 
     def test_one_single_plus_suits_goes_row2(self) -> None:
@@ -140,5 +139,5 @@ class TestOccupiedOrder:
         """只在套装里（套装编码 = 款号也一样）永远不写套装。"""
         suit = _g(STYLE_CODE, "套装", suit=True, members=2)
         d = decide_goods_target(suit, (suit,))
-        assert d.action is GoodsAction.NONE
+        assert d.action is GoodsAction.CREATE
         assert d.target is None

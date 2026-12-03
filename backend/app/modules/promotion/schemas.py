@@ -68,6 +68,7 @@ class PromotionBase(BaseModel):
     style_id: UUID
     sku_id: UUID | None = None
     goods_main_id: UUID | None = None
+    sales_platform_product_id: UUID | None = None
     """这次推广归属的商品（套装或单品）。
 
     不传就由服务端取该款式的主商品（非套装优先），保持与导入及旧客户端的兼容。
@@ -157,6 +158,7 @@ class PromotionUpdate(BaseModel):
 
     sku_id: UUID | None = None
     goods_main_id: UUID | None = None
+    sales_platform_product_id: UUID | None = None
     cooperation_mode: CooperationMode | None = None
     return_shipping_fee: _FeeField | None = None
     return_shipping_payer: Literal["博主垫付", "到付"] | None = None
@@ -581,6 +583,7 @@ class PromotionResponse(BaseModel):
     style_id: UUID
     sku_id: UUID | None = None
     goods_main_id: UUID | None = None
+    sales_platform_product_id: UUID | None = None
     blogger_id: UUID
     blogger_nickname: str | None = None
     blogger_account: str | None = None

@@ -223,6 +223,7 @@ PAYLOAD_FIELD_RULES: dict[str, tuple[str, str] | PayloadContainer | None] = {
     "blogger_id": None,
     "style_id": None,
     "goods_main_id": None,
+    "selection_pending": None,
     "goods_items": None,
     "cooperation_mode": None,
     "platform": None,

@@ -229,6 +229,16 @@ export function GoodsPanel() {
     setOpen(true);
   }
 
+  function openBundle(record: Goods) {
+    setEditing(null);
+    form.resetFields();
+    setStyleLabels(previous => ({...previous, ...Object.fromEntries(record.items.map(item => [item.style_id, `${item.style_code ?? ""} ${item.style_short_name || item.style_name || ""}`]))}));
+    form.setFieldsValue({goods_title: `${record.short_name || record.goods_title}套装`, season: record.season ?? undefined,
+      items: [...record.items.filter(item => item.is_active).map(item => ({style_id: item.style_id,
+        single_goods_cost: item.single_goods_cost == null ? null : Number(item.single_goods_cost)})), {style_id: ""}]});
+    setOpen(true);
+  }
+
   function openStyleEdit(styleId: string) {
     setStyleModal({ open: true, mode: "edit", styleId });
   }
@@ -325,8 +335,8 @@ export function GoodsPanel() {
       align: "center",
       render: (n: number) =>
         n === 0 ? (
-          <Tooltip title="还没挂平台链接，这个商品不会出现在任何销售数据里">
-            <Tag color="red">未上架</Tag>
+          <Tooltip title="尚未关联销售链接；这不代表平台实际未上架">
+            <Tag color="red">未绑定链接</Tag>
           </Tooltip>
         ) : (
           <Tag color="blue">{n} 条</Tag>
@@ -349,21 +359,19 @@ export function GoodsPanel() {
     {
       title: "操作",
       key: "actions",
-      width: 190,
+      width: 270,
       fixed: "right",
       render: (_, record) => (
         <Space>
           <Button type="link" size="small" onClick={() => openEdit(record)}>
             编辑
           </Button>
-          {/* 套装在这里绑千牛链接（8a-5）；与 /platform-links 的路由限制同一组角色，单品不加 */}
-          {record.is_suit && (
+          {!record.is_suit && <Button type="link" size="small" disabled={readOnly} onClick={() => openBundle(record)}>另建套装</Button>}
             <PermissionGate requireAnyRole={LINK_ROLES}>
               <Button type="link" size="small" onClick={() => setLinkGoods(record)}>
                 绑定链接
               </Button>
             </PermissionGate>
-          )}
           <Popconfirm
             title="删除这个商品？"
             description="历史推广记录会保留归属；仍挂着平台链接的商品删不掉，要先改链接归属。"
@@ -383,7 +391,7 @@ export function GoodsPanel() {
   return (
     <>
       <Typography.Paragraph type="secondary" style={{ marginBottom: 16 }}>
-        商品是报表归属的主体：投产报表按商品聚合，平台链接与推广费都归到商品上。
+        单品与套装是不同的合作选项，可以共享销售链接；销售只核算一次，发货按PR选择的成员。
         引用了多个款式的商品自动记为套装，成本按成员相加。
       </Typography.Paragraph>
 
@@ -432,7 +440,7 @@ export function GoodsPanel() {
               }
             />
             <Tooltip title="这些商品还没挂平台链接，不会出现在任何销售数据里">
-              <span>只看未上架</span>
+              <span>只看未绑定链接</span>
             </Tooltip>
           </Space>
           <Space size={4}>
@@ -531,7 +539,7 @@ export function GoodsPanel() {
 
           <Typography.Text strong>成员款式</Typography.Text>
           <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
-            挂 1 个款式是单品，挂 2 个以上自动记为套装。成本留空则取该款式 SKU 的成本价。
+            挂1个款式是单品，挂2个以上是套装。已用于合作或链接的商品不能更换成员，请另建套装；原单品保留。成本留空取该款SKU成本价。
             搜不到的款式可以在下拉里直接新建。
           </Typography.Paragraph>
           <Form.List

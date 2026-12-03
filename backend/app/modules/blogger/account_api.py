@@ -12,6 +12,7 @@ from app.modules.auth.deps import CurrentActiveUser, require_permission
 from app.modules.blogger.account_schemas import (
     AccountGroupInput,
     AccountGroupView,
+    AccountLinkInput,
     AccountQuoteInput,
     AccountQuotePreview,
     AccountQuoteResolve,
@@ -29,6 +30,15 @@ async def account_group(
     blogger_id: UUID, user: CurrentActiveUser, session: Session
 ) -> AccountGroupView:
     return await AccountGroupService(session).view(blogger_id, user)
+
+
+@router.post("/{blogger_id}/account-group/accounts", response_model=AccountGroupView)
+async def link_account(
+    blogger_id: UUID, payload: AccountLinkInput, user: CurrentActiveUser, session: Session
+) -> AccountGroupView:
+    result = await AccountGroupService(session).link_account(blogger_id, payload.account_id, user)
+    await session.commit()
+    return result
 
 
 @router.post("/account-groups", response_model=AccountGroupView)

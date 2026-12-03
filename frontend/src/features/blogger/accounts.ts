@@ -1,7 +1,7 @@
 import { apiClient } from "@/services/apiClient";
 
 export interface AccountIdentity { account_id: string; platform: string; account: string; nickname: string }
-export interface AccountOption { id: string; platform: string; account: string; nickname: string; available_for_new_cooperation: boolean }
+export interface AccountOption { id: string; platform: string; account: string; nickname: string; available_for_new_cooperation: boolean; unavailable_reason?: string | null }
 export interface AccountSnapshot {
   version: 1;
   primary_account_id: string;
@@ -18,6 +18,10 @@ export interface AccountGroupData {
   can_read_quote: boolean;
   can_write_quote: boolean;
   can_write_amount: boolean;
+  can_link_accounts: boolean;
+  link_blocked_reason: string | null;
+  can_create_account: boolean;
+  new_account_requires_work_wechat: boolean;
 }
 export interface AccountQuotePreview {
   account_snapshot: AccountSnapshot;
@@ -38,6 +42,9 @@ export async function saveAccountGroup(id: string | null, payload: {name: string
   return id
     ? (await apiClient.put<AccountGroupData>(`/api/bloggers/account-groups/${id}`, payload)).data
     : (await apiClient.post<AccountGroupData>("/api/bloggers/account-groups", payload)).data;
+}
+export async function linkAccount(bloggerId: string, accountId: string): Promise<AccountGroupData> {
+  return (await apiClient.post<AccountGroupData>(`/api/bloggers/${bloggerId}/account-group/accounts`, {account_id: accountId})).data;
 }
 export async function saveAccountQuote(groupId: string, payload: {account_ids: string[]; amount: string}): Promise<AccountGroupData> {
   return (await apiClient.put<AccountGroupData>(`/api/bloggers/account-groups/${groupId}/quotes`, payload)).data;

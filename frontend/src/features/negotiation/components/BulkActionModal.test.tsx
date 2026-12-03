@@ -19,7 +19,7 @@ beforeAll(() => {const original = window.getComputedStyle.bind(window); window.g
 beforeEach(() => {vi.clearAllMocks(); access.readonly = false;});
 afterEach(() => {cleanup(); Modal.destroyAll();});
 function row(id: string, over: Partial<Negotiation> = {}): Negotiation {
-  return {id, blogger_nickname: "博主", style_name: id, status: "草稿", receiver_name: "收件人", receiver_phone: "13800000000", receiver_address: "示例地址", pr_id: "owner", ui: {actions: {submit: {state: "enabled"}, manager_review: {state: "enabled"}, final_review: {state: "enabled"}, receiver_confirm: {state: "enabled"}}}, ...over} as Negotiation;
+  return {id, blogger_nickname: "博主", style_id: id, style_name: id, status: "草稿", receiver_name: "收件人", receiver_phone: "13800000000", receiver_address: "示例地址", pr_id: "owner", ui: {actions: {submit: {state: "enabled"}, manager_review: {state: "enabled"}, final_review: {state: "enabled"}, receiver_confirm: {state: "enabled"}}}, ...over} as Negotiation;
 }
 function result(id: string, status: BulkResult["status"] = "success"): BulkResult {
   return {row_key: id, negotiation_id: status === "success" ? id : null, status, code: status, message: `${id}${status === "success" ? "已处理" : "字段不合格"}`, reused: false, negotiation: null};

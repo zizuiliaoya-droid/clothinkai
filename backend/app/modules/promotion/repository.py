@@ -604,9 +604,9 @@ class PromotionRepository:
     # ----------------------- 商品归属 ----------------------- #
 
     async def resolve_owner_goods_id(self, style_id: UUID) -> UUID | None:
-        """推定主商品：非套装优先、货号次之。没归到任何商品时返回 None。
+        """旧入口只推定单品商品；套装必须明确选择，不能由成员款式反推。
 
-        与报表兜底 SQL 同序，保证不传 goods_main_id 时行为与旧口径一致。
+        多个单品候选仍沿用编码排序；明确传 null 的调用方不走此兜底。
         """
         sql = text(
             """
@@ -614,7 +614,7 @@ class PromotionRepository:
             FROM goods_style_item gi
             JOIN goods_main g ON g.id = gi.goods_main_id
             WHERE gi.style_id = :style_id AND gi.is_active = true
-              AND g.is_deleted = false
+              AND g.is_deleted = false AND g.is_suit = false
             ORDER BY g.is_suit, g.goods_code
             LIMIT 1
             """
@@ -641,16 +641,16 @@ class PromotionRepository:
         PRD：送拍 / 置换按 ``tb_item_id`` 查子表全部 ``is_enable=1`` 记录求和。
         套装就是这么算出总样品成本的 —— 寄给博主的是整套衣服。
 
-        全部成员都没填成本时返回 None 而不是 0，让调用方能区分「这套不要钱」和
+        任一成员没填成本时返回 None 而不是部分合计，让调用方能区分「这套不要钱」和
         「成本还没录」。生产上那个套装的两个成员都没有 SKU 成本价，就是后一种。
         """
         sql = text(
             """
-            SELECT SUM(gi.single_goods_cost) AS total
+            SELECT CASE WHEN COUNT(*) = COUNT(gi.single_goods_cost)
+                        THEN SUM(gi.single_goods_cost) ELSE NULL END AS total
             FROM goods_style_item gi
             WHERE gi.goods_main_id = :goods_main_id
               AND gi.is_active = true
-              AND gi.single_goods_cost IS NOT NULL
             """
         )
         total: Decimal | None = (
@@ -1381,6 +1381,7 @@ class PromotionItemRepository:
                 GoodsStyleItem.style_id.in_(style_ids),
                 GoodsStyleItem.is_active.is_(True),
                 GoodsMain.is_deleted.is_(False),
+                GoodsMain.is_suit.is_(False),
             )
             .order_by(GoodsMain.is_suit, GoodsMain.goods_code)
         )

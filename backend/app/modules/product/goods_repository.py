@@ -19,6 +19,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.product.goods_models import GoodsMain, GoodsStyleItem
 
+# 商品资料导入的简称写在单品商品上；成员展示借用该简称，不改变成员或销售归属。
+_MEMBER_SINGLE_SHORT_NAME_SQL = """
+    SELECT NULLIF(BTRIM(single_goods.short_name), '')
+    FROM goods_style_item single_item
+    JOIN goods_main single_goods ON single_goods.id = single_item.goods_main_id
+    WHERE single_item.style_id = s.id AND single_item.tenant_id = s.tenant_id
+      AND single_goods.tenant_id = s.tenant_id AND single_item.is_active = true
+      AND single_goods.is_deleted = false AND single_goods.is_suit = false
+      AND NULLIF(BTRIM(single_goods.short_name), '') IS NOT NULL
+    ORDER BY single_goods.is_active DESC, single_goods.created_at, single_goods.id
+    LIMIT 1
+"""
+
 
 @dataclass(frozen=True)
 class GoodsListFilters:
@@ -43,8 +56,17 @@ class GoodsRepository:
 
     # ----------------------- get / exists ----------------------- #
 
-    async def get_by_id(self, goods_id: UUID, *, include_deleted: bool = False) -> GoodsMain | None:
-        goods = await self._session.get(GoodsMain, goods_id)
+    async def get_by_id(
+        self,
+        goods_id: UUID,
+        *,
+        include_deleted: bool = False,
+        tenant_id: UUID | None = None,
+    ) -> GoodsMain | None:
+        stmt = select(GoodsMain).where(GoodsMain.id == goods_id)
+        if tenant_id is not None:
+            stmt = stmt.where(GoodsMain.tenant_id == tenant_id)
+        goods = await self._session.scalar(stmt)
         if goods is None:
             return None
         if goods.is_deleted and not include_deleted:
@@ -102,17 +124,21 @@ class GoodsRepository:
             params["is_suit"] = filters.is_suit
         if filters.unlinked_only:
             clauses.append(
-                "NOT EXISTS (SELECT 1 FROM platform_product pp WHERE pp.goods_main_id = g.id)"
+                """NOT EXISTS (SELECT 1 FROM platform_product pp WHERE pp.tenant_id=g.tenant_id AND
+                (pp.goods_main_id = g.id OR EXISTS (SELECT 1 FROM platform_product_goods pg
+                  WHERE pg.platform_product_id=pp.id AND pg.tenant_id=g.tenant_id AND pg.goods_main_id=g.id)))"""
             )
         if filters.keyword:
             clauses.append(
-                """(g.goods_code ILIKE :kw OR g.goods_title ILIKE :kw
+                f"""(g.goods_code ILIKE :kw OR g.goods_title ILIKE :kw
                     OR g.short_name ILIKE :kw
                     OR EXISTS (
                         SELECT 1 FROM goods_style_item gi
                         JOIN style s ON s.id = gi.style_id
                         WHERE gi.goods_main_id = g.id
-                          AND (s.style_code ILIKE :kw OR s.style_name ILIKE :kw)
+                          AND (s.style_code ILIKE :kw OR s.style_name ILIKE :kw
+                               OR s.short_name ILIKE :kw
+                               OR ({_MEMBER_SINGLE_SHORT_NAME_SQL}) ILIKE :kw)
                     ))"""
             )
             params["kw"] = f"%{filters.keyword}%"
@@ -150,7 +176,9 @@ class GoodsRepository:
                            (
                                SELECT COUNT(*)
                                FROM platform_product pp
-                               WHERE pp.goods_main_id = g.id
+                               WHERE pp.tenant_id=g.tenant_id AND (pp.goods_main_id = g.id OR EXISTS (
+                                 SELECT 1 FROM platform_product_goods pg WHERE pg.platform_product_id=pp.id
+                                   AND pg.tenant_id=g.tenant_id AND pg.goods_main_id=g.id))
                            ) AS link_count
                     FROM goods_main g
                     LEFT JOIN brand b ON b.id = g.brand_id
@@ -176,10 +204,12 @@ class GoodsRepository:
         rows = (
             await self._session.execute(
                 text(
-                    """
+                    f"""
                     SELECT gi.goods_main_id, gi.id, gi.style_id, gi.single_goods_cost,
                            gi.sort_order, gi.is_active,
                            s.style_code, s.style_name,
+                           COALESCE(({_MEMBER_SINGLE_SHORT_NAME_SQL}),
+                                    NULLIF(BTRIM(s.short_name), ''), s.style_name) AS style_short_name,
                            s.main_image_key, s.external_image_url
                     FROM goods_style_item gi
                     LEFT JOIN style s ON s.id = gi.style_id
@@ -242,16 +272,26 @@ class GoodsRepository:
                 text(
                     """
                     SELECT
-                        (SELECT COUNT(*) FROM platform_product WHERE goods_main_id = :gid)
+                        (SELECT COUNT(*) FROM platform_product pp
+                         WHERE pp.goods_main_id = :gid OR EXISTS (
+                           SELECT 1 FROM platform_product_goods linked
+                           WHERE linked.platform_product_id = pp.id
+                             AND linked.goods_main_id = :gid))
                             AS platform_links,
                         (SELECT COUNT(*) FROM promotion WHERE goods_main_id = :gid)
-                            AS promotions
+                            AS promotions,
+                        (SELECT COUNT(*) FROM negotiation WHERE goods_main_id = :gid)
+                            AS negotiations
                     """
                 ),
                 {"gid": goods_main_id},
             )
         ).one()
-        return {"platform_links": int(row[0]), "promotions": int(row[1])}
+        return {
+            "platform_links": int(row[0]),
+            "promotions": int(row[1]),
+            "negotiations": int(row[2]),
+        }
 
     # ----------------------- write ----------------------- #
 

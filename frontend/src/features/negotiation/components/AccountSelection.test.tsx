@@ -10,7 +10,7 @@ import type {NegotiationFormValues} from "../negotiationForm";
 
 const api = vi.hoisted(() => ({getAccountGroup: vi.fn(), resolveAccountQuote: vi.fn()}));
 vi.mock("@/features/blogger/accounts", async original => ({...await original<typeof import("@/features/blogger/accounts")>(), ...api}));
-vi.mock("@/features/blogger/AccountGroupModal", () => ({AccountGroupModal: ({target}: {target: {id: string; nickname: string}}) => <div>账号关联入口：{target.id} · {target.nickname}</div>}));
+vi.mock("@/features/blogger/AccountGroupModal", () => ({AccountGroupModal: ({target, onAccountAdded}: {target: {id: string; nickname: string}; onAccountAdded: (view: unknown, id: string) => void}) => <div>账号关联入口：{target.id} · {target.nickname}<button type="button" onClick={() => onAccountAdded({...data, accounts: [...data.accounts, {id: "c", nickname: "甲C", account: "account-c", platform: "小红书", available_for_new_cooperation: true}]}, "c")}>关联真实账号C</button></div>}));
 beforeAll(() => {Object.defineProperty(window, "matchMedia", {writable: true, value: () => ({matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}})});});
 afterEach(cleanup);
 const reference = vi.fn(); const permissions = vi.fn();
@@ -47,8 +47,25 @@ it("谈款直接显示跨平台约定及账号关联入口", async () => {
   show();
   expect(await screen.findByText(/甲B · 小红书 · account-b/)).toBeInTheDocument();
   expect(screen.getByText(/全部约定账号完成发布后才能结款/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", {name: "关联 / 调整同人账号"}));
+  fireEvent.click(screen.getByRole("button", {name: "＋添加合作账号 / 管理关联"}));
   expect(screen.getByText("账号关联入口：a · 甲A")).toBeInTheDocument();
+});
+it("PR就地追加后自动选入本单，带具体平台账号参与报价", async () => {
+  api.getAccountGroup.mockResolvedValue({...data, can_manage: false, can_link_accounts: true});
+  api.resolveAccountQuote.mockResolvedValue({matched: false, reference_amount: null, can_read_quote: true});
+  show();
+  fireEvent.click(await screen.findByRole("button", {name: "＋添加合作账号 / 管理关联"}));
+  fireEvent.click(screen.getByRole("button", {name: "关联真实账号C"}));
+  expect(await screen.findByText("甲C · 小红书 · account-c")).toBeInTheDocument();
+  await waitFor(() => expect(api.resolveAccountQuote).toHaveBeenLastCalledWith("a", ["a", "b", "c"]));
+});
+it("未认领的账号说明禁选原因并给认领入口", async () => {
+  api.getAccountGroup.mockResolvedValue({...data, accounts: [...data.accounts, {id: "c", nickname: "甲C", account: "account-c", platform: "小红书", available_for_new_cooperation: false, unavailable_reason: "请先认领该账号"}]});
+  api.resolveAccountQuote.mockResolvedValue({matched: false, reference_amount: null, can_read_quote: true});
+  show();
+  expect(await screen.findByRole("link", {name: "前往博主库认领缺少的账号"})).toHaveAttribute("href", "/bloggers");
+  fireEvent.mouseDown(screen.getByRole("combobox", {name: "约定发布账号"}));
+  expect(screen.getByText("甲C · 小红书 · account-c（请先认领该账号）")).toBeInTheDocument();
 });
 it("旧单显式补充多账号后才启用选择及新报价，未操作时保留旧约定", async () => {
   api.resolveAccountQuote.mockResolvedValue({matched: false, reference_amount: null, can_read_quote: true});

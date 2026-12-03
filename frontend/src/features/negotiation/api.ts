@@ -83,6 +83,11 @@ export async function finalReviewNegotiation(
 }
 
 /** 保存收货信息（N8）：只改传了的项。 */
+export async function completeNegotiationSelection(id: string, payload: {style_id: string; goods_main_id?: string | null; sales_platform_product_id?: string | null}): Promise<Negotiation> {
+  const resp = await apiClient.put<Negotiation>(`/api/negotiations/${id}/selection`, payload);
+  return resp.data;
+}
+
 export async function saveNegotiationReceiver(
   id: string,
   payload: NegotiationReceiverUpdate
