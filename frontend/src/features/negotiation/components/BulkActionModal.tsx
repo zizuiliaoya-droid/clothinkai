@@ -137,7 +137,7 @@ export function BulkActionModal({target, onClose}: {target: BulkActionTarget | n
           <Input.TextArea aria-label={`${item.row.id}审核意见`} value={item.opinion} disabled={locked} maxLength={2000} placeholder={item.decision === "approve" ? "审核意见（可选）" : "请填写驳回或退回意见"} onChange={e => update(item.row.id, {opinion: e.target.value})} />
         </Space>}
         {action === "confirm-receiver" && <Space direction="vertical" style={{width: "100%", marginTop: 12}}>
-          <DeliverySelectionFields row={item.row} value={item.selection} disabled={locked} onChange={selection => update(item.row.id, {selection})} />
+          <DeliverySelectionFields row={item.row} value={item.selection} disabled={locked} showMissing={item.result?.message === "请补齐每件衣服的颜色尺码"} onChange={selection => update(item.row.id, {selection})} />
           {proxy && <Typography.Text>{proxy}</Typography.Text>}{item.note && <Typography.Text type="warning">{item.note}</Typography.Text>}
           {RECEIVER_FIELDS.map(field => <label key={field} style={{display: "block"}}>{RECEIVER_LABEL[field]}
             <Input aria-label={`${item.row.id}${RECEIVER_LABEL[field]}`} value={item.receiver[field]} disabled={locked} maxLength={RECEIVER_MAX_LEN[field]} onChange={e => update(item.row.id, {receiver: {...item.receiver, [field]: e.target.value}})} />

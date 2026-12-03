@@ -19,8 +19,8 @@ export function deliveryMissing(value?: NegotiationSelection): string | null {
 }
 
 /** One approved cooperation, with every actual garment's SKU; no sales-ID input. */
-export function DeliverySelectionFields({row, value, onChange, disabled}: {
-  row: Negotiation; value?: NegotiationSelection; onChange: (value: NegotiationSelection) => void; disabled?: boolean;
+export function DeliverySelectionFields({row, value, onChange, disabled, showMissing}: {
+  row: Negotiation; value?: NegotiationSelection; onChange: (value: NegotiationSelection) => void; disabled?: boolean; showMissing?: boolean;
 }) {
   const goodsId = value?.goods_main_id ?? (row.selection_pending ? undefined : row.goods_main_id);
   const goods = useQuery({queryKey: ["goods", "cooperation-detail", goodsId], enabled: !!goodsId,
@@ -47,11 +47,13 @@ export function DeliverySelectionFields({row, value, onChange, disabled}: {
     {members.map((m, index) => <label key={m.id} style={{display: "block", width: "100%"}}>
       <div>{m.label} · 颜色尺码</div>
       <Select aria-label={`${m.label} 颜色尺码`} placeholder="选择颜色 / 尺码" showSearch optionFilterProp="label" allowClear
+        status={showMissing && !value?.items.find(i => i.style_id === m.id)?.sku_id ? "error" : undefined}
         value={value?.items.find(i => i.style_id === m.id)?.sku_id ?? undefined} disabled={disabled || !value?.style_id}
         loading={skus[index].isLoading} style={{width: "100%"}}
         options={(skus[index].data ?? []).map(s => ({value: s.id, label: colorSizeLabel(s.color, s.size)}))}
         notFoundContent={skus[index].isError ? "颜色尺码读取失败" : "该款暂无颜色尺码，请在商品款式维护"}
         onChange={skuId => value && onChange({...value, items: value.items.map(i => i.style_id === m.id ? {...i, sku_id: skuId ?? null} : i)})} />
+      {showMissing && !value?.items.find(i => i.style_id === m.id)?.sku_id && <Typography.Text type="danger">请补齐 {m.label} 的颜色尺码</Typography.Text>}
     </label>)}
     <Typography.Text type="secondary">由对接 PR 补齐后生成推广单，主管核对后推送仓库。套装每件衣服分别选尺码；本份已审批费用保持不变。</Typography.Text>
   </Space>;

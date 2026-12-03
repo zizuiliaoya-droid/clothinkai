@@ -617,6 +617,8 @@ describe("NegotiationReceiverModal", () => {
     expect(screen.queryByText("颜色尺码未选，推送仓库前补齐即可")).toBeNull();
     fireEvent.click(button("确认并生成推广单"));
     expect(await screen.findByText("请补齐每件衣服的颜色尺码")).toBeTruthy();
+    expect(screen.getByText(/本份已审批服务费：¥300.00/)).toBeTruthy();
+    expect(await screen.findByText("请补齐 STYLE-1 飞狐短裙 的颜色尺码")).toBeTruthy();
     expect(api.confirmNegotiationReceiver).not.toHaveBeenCalled();
     fireEvent.mouseDown(await screen.findByRole("combobox", {name: "STYLE-1 飞狐短裙 颜色尺码"}));
     fireEvent.click(await screen.findByText("黑色 / M", {selector: ".ant-select-item-option-content"}));

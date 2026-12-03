@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, Form, Modal, Space, Spin, message, theme } from "antd";
+import { Alert, Button, Form, Modal, Space, Spin, Typography, message, theme } from "antd";
 import { CheckCircleFilled } from "@ant-design/icons";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
@@ -198,7 +198,9 @@ export function NegotiationReceiverModal({ target, onClose, onEditNew }: Props) 
     >
       {proxy && <Alert type="info" showIcon style={{ marginTop: 16 }} message={proxy} />}
       {prefill?.note && <Alert type="warning" showIcon style={{ marginTop: 12 }} message={prefill.note} />}
+      {ready && row?.quote_amount != null && <Typography.Paragraph style={{marginTop: 12}}>本份已审批服务费：¥{row.quote_amount}（金额保持不变）</Typography.Paragraph>}
       {ready && row && <DeliverySelectionFields key={row.id} row={row} value={selection} onChange={setSelection}
+        showMissing={rest === "请补齐每件衣服的颜色尺码"}
         disabled={busy || readOnly || ui?.actions?.receiver_save?.state !== "enabled"} />}
       {ready && row && onEditNew && !readOnly && <Button style={{marginTop: 12}} disabled={busy}
         onClick={() => setAdditionalOpen(true)}>追加独立合作（另行定价审批）</Button>}
