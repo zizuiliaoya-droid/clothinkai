@@ -115,6 +115,7 @@ describe("negotiationItemsPayload / negotiationPayload", () => {
   it("组请求体：日期 YYYY-MM-DD、服务费字符串、备注去空白后空 = null、带明细", () => {
     expect(negotiationPayload(full, [top, pants])).toEqual({
       blogger_id: "b1",
+      selection_pending: false,
       style_id: "top",
       goods_main_id: "g1",
       cooperation_mode: "寄拍",
@@ -164,12 +165,18 @@ describe("rebuildOnGoodsChange", () => {
 });
 
 describe("negotiationSubmitMissing", () => {
+  it("明确未选款可提交，不把普通空款草稿视作已约定后补；请求不残留旧SKU", () => {
+    const values = {...full, style_id: null, selection_pending: true};
+    expect(negotiationSubmitMissing(values)).toEqual([]);
+    expect(negotiationSubmitMissing({...values, selection_pending: false}).map(m => m.key)).toEqual(["style_id"]);
+    expect(negotiationPayload({...full, selection_pending: true}, [top, pants])).toMatchObject({style_id: null, selection_pending: true, goods_main_id: null, items: []});
+  });
   it("填齐 → 无缺项", () => {
-    expect(negotiationSubmitMissing(full, [top, pants])).toEqual([]);
+    expect(negotiationSubmitMissing(full)).toEqual([]);
   });
 
   it("全空 → 按后端卡点顺序报 5 项（服务费交后端），文案同后端", () => {
-    const missing = negotiationSubmitMissing({}, []);
+    const missing = negotiationSubmitMissing({});
     expect(missing.map((m) => m.key)).toEqual([
       "blogger_id",
       "style_id",
@@ -182,7 +189,7 @@ describe("negotiationSubmitMissing", () => {
 
   it("未选或套装少选一个成员仅提示，不作为提交缺项", () => {
     for (const items of [undefined, {}, { top: "k1" }]) {
-      expect(negotiationSubmitMissing({ ...full, items }, [top, pants])).toEqual([]);
+      expect(negotiationSubmitMissing({ ...full, items })).toEqual([]);
       expect(negotiationItemsIncomplete([top, pants], items)).toBe(true);
     }
     expect(negotiationItemsIncomplete([], undefined)).toBe(true);

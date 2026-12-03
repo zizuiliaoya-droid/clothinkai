@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, DatePicker, Form, Input, InputNumber, Modal, Select, Space, message } from "antd";
+import { Alert, Button, Checkbox, DatePicker, Form, Input, InputNumber, Modal, Select, Space, message } from "antd";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import { BloggerSelect } from "@/components/RemoteSelect/BloggerSelect";
@@ -105,6 +105,7 @@ export function NegotiationFormModal({ target, onClose, onPrepare }: Props) {
 
   const bloggerId = Form.useWatch("blogger_id", form) as string | undefined;
   const styleId = Form.useWatch("style_id", form) as string | undefined;
+  const selectionPending = Form.useWatch("selection_pending", form) as boolean | undefined;
   const formGoods = Form.useWatch("goods_main_id", form) as string | undefined;
   const platform = Form.useWatch("platform", form) as string | undefined;
   const mode = Form.useWatch("cooperation_mode", form) as string | undefined;
@@ -247,7 +248,7 @@ export function NegotiationFormModal({ target, onClose, onPrepare }: Props) {
     // validateFields 只回注册过的字段：只有一个商品时 goods_main_id 没有下拉，明细整组也在 store 里
     values = { ...(form.getFieldsValue(true) as NegotiationFormValues), ...values, items: form.getFieldValue("items") };
     if (mode === "submit") {
-      const local = negotiationSubmitMissing(values, membersRef.current);
+      const local = negotiationSubmitMissing(values);
       if (local.length) {
         markMissing(local, membersRef.current);
         return;
@@ -330,9 +331,9 @@ export function NegotiationFormModal({ target, onClose, onPrepare }: Props) {
           description={rest ?? "补齐标红的项再提交；只保存草稿不用填全。"}
         />
       )}
-      {!returned && !styleId && (
-        <Alert type="info" showIcon style={{ marginTop: 12 }} message="草稿·待补款"
-          description="可先保存合作意向，补齐款式、约定发布时间和服务费后再提交审核；颜色尺码在推送仓库前补齐。" />
+      {!styleId && (
+        <Alert type="info" showIcon style={{ marginTop: 12 }} message={selectionPending ? "博主未选款 · 可先审批合作" : "草稿·待补款"}
+          description="尚未选款时勾选“博主未选款”，先审批本份合作的账号、日期和费用；审批后补选款，推送仓库前补齐颜色尺码。独立发文和结款的多个款请分别建单。" />
       )}
       {styleId && negotiationItemsIncomplete(members, items) && (
         <Alert type="warning" showIcon style={{ marginTop: 12 }} message={ITEMS_OPTIONAL_HINT} />
@@ -365,9 +366,19 @@ export function NegotiationFormModal({ target, onClose, onPrepare }: Props) {
         </Form.Item>
         <AccountSelection form={form} enabled={open} snapshot={editing?.account_snapshot} legacy={legacy && !selectionEdited} preserveSnapshot={!selectionEdited && !!editing?.account_snapshot}
           onSelectionChange={selectionChanged} onReference={receiveReference} onPermissions={receivePermissions} />
-        <Form.Item name="style_id" label="款式" extra="提交审核前必填" required={false} rules={[{ required: returned, message: "请选择款式" }]}>
+        <Form.Item name="selection_pending" valuePropName="checked">
+          <Checkbox onChange={e => {
+            if (e.target.checked) {
+              form.setFieldsValue({style_id: null, goods_main_id: null, items: {}});
+              form.setFields([{name: "style_id", errors: []}]);
+              setMembersBoth([]);
+            }
+          }}>博主未选款</Checkbox>
+        </Form.Item>
+        <Form.Item name="style_id" label="款式" extra="选择款式，或勾选上方“博主未选款”" required={false}>
           <StyleSelect
-            allowClear={!returned}
+            allowClear
+            disabled={selectionPending}
             selected={
               editing?.style_id
                 ? {

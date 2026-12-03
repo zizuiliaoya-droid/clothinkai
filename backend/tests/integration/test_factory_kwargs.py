@@ -244,6 +244,7 @@ async def test_negotiation_kwargs_applied(ctx: dict[str, Any], session: Any) -> 
         "creation_group_id": uuid4(),
         "creation_pr_id": ctx["pr"].id,
         "creation_request_hash": "a" * 64,
+        "selection_pending": False,
         "account_snapshot": {
             "version": 1,
             "primary_account_id": str(ctx["blogger"].id),

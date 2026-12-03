@@ -4,6 +4,7 @@ import {cleanup, fireEvent, render, screen, waitFor} from "@testing-library/reac
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {afterEach, beforeAll, beforeEach, expect, it, vi} from "vitest";
 import {message} from "antd";
+import {useEffect} from "react";
 import {BulkCreateModal} from "./BulkCreateModal";
 import type {BulkCreateItem, BulkResult} from "../bulkApi";
 import type {NegotiationFormTarget} from "./NegotiationFormModal";
@@ -15,7 +16,10 @@ vi.mock("./useNegotiationFeedback", () => ({useNegotiationFeedback: () => ({refr
 vi.mock("@/features/product/api", () => ({listStyles: () => Promise.resolve({items: [{id: "s1", style_code: "S1", style_name: "裙子"}, {id: "s2", style_code: "S2", style_name: "上衣"}]}), listGoodsForStyle: api.listGoodsForStyle}));
 vi.mock("../api", () => ({negotiationGoodsMembers: (id: string, goods: string) => Promise.resolve({goods_main_id: goods, members: [{style_id: id, display_short_name: id, goods_title: id}]})}));
 vi.mock("@/components/RemoteSelect/BloggerSelect", () => ({BloggerSelect: ({id, onChange, value}: {id?: string; onChange: (id: string, option: {label: string}) => void; value?: string}) => <select id={id} value={value ?? ""} onChange={e => onChange(e.target.value, {label: "博主甲"})}><option value="">请选择</option><option value="b1">博主甲</option></select>}));
-vi.mock("./AccountSelection", () => ({AccountSelection: () => <span>复用账号组合</span>}));
+vi.mock("./AccountSelection", () => ({AccountSelection: ({onPermissions}: {onPermissions: (write: boolean, ready: boolean) => void}) => {
+  useEffect(() => onPermissions(true, true), [onPermissions]);
+  return <span>复用账号组合</span>;
+}}));
 vi.mock("./NegotiationFormModal", () => ({NegotiationFormModal: ({target, onPrepare, onClose}: {target: NegotiationFormTarget | null; onPrepare: (payload: ReturnType<typeof negotiationPayload>, values: object, members: unknown[]) => void; onClose: () => void}) => target?.prepared ? <button onClick={() => {const values = {...target.prepared!.values, quote_amount: 0}; onPrepare(negotiationPayload(values, target.prepared!.members), values, target.prepared!.members); onClose();}}>此行明确0元</button> : null}));
 beforeAll(() => {const original = window.getComputedStyle.bind(window); window.getComputedStyle = element => original(element); Object.defineProperty(window, "matchMedia", {value: () => ({matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}})});});
 beforeEach(() => {vi.clearAllMocks(); api.listGoodsForStyle.mockImplementation((id: string) => Promise.resolve([{goods_main_id: `g-${id}`, goods_title: id, is_suit: false}]));});
@@ -115,4 +119,21 @@ it("共享默认日期生成后各行可独立覆盖", async () => {
   fireEvent.click(screen.getByRole("button", {name: "保存未成功的草稿"}));
   await waitFor(() => expect(api.bulkCreate).toHaveBeenCalledTimes(1));
   expect((api.bulkCreate.mock.calls[0][1] as BulkCreateItem[]).map(item => item.payload.scheduled_publish_date)).toEqual(["2026-12-22", "2026-12-20"]);
+});
+
+it("两份未选款合作分别定价并发送独立行键，明确0元不丢失", async () => {
+  render(<QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false}}})}><BulkCreateModal open onClose={() => {}} onEdit={() => {}} /></QueryClientProvider>);
+  fireEvent.change(screen.getByLabelText("本组默认博主"), {target: {value: "b1"}});
+  fireEvent.change(screen.getByRole("spinbutton", {name: "未选款合作份数"}), {target: {value: "2"}});
+  fireEvent.click(screen.getByRole("button", {name: "添加未选款合作"}));
+  fireEvent.change(await screen.findByRole("spinbutton", {name: "未选款合作 1服务费"}), {target: {value: "200"}});
+  fireEvent.change(screen.getByRole("spinbutton", {name: "未选款合作 2服务费"}), {target: {value: "0"}});
+  api.bulkCreate.mockImplementation((_group: string, items: BulkCreateItem[]) => Promise.resolve({results: items.map(item => result(item))}));
+  fireEvent.click(screen.getByRole("button", {name: "保存未成功的草稿"}));
+  await waitFor(() => expect(api.bulkCreate).toHaveBeenCalledTimes(1));
+  const sent = api.bulkCreate.mock.calls[0][1] as BulkCreateItem[];
+  expect(sent).toHaveLength(2);
+  expect(new Set(sent.map(item => item.client_create_key)).size).toBe(2);
+  expect(sent.map(item => item.payload.quote_amount)).toEqual(["200", "0"]);
+  for (const item of sent) expect(item.payload).toMatchObject({selection_pending: true, style_id: null, goods_main_id: null, items: []});
 });

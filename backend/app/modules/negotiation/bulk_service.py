@@ -42,6 +42,9 @@ CREATE_KEY_CONSTRAINT = "uq_negotiation_create_key"
 def creation_request_hash(payload: NegotiationCreate, group_id: UUID) -> str:
     """只摘要规范化请求，不读取会变化的博主、商品或组合价格。"""
     normalized = payload.model_dump(mode="json")
+    # 078 新增标记；普通单保持旧摘要，升级前保存的行键仍可安全重试。
+    if not payload.selection_pending:
+        normalized.pop("selection_pending")
     normalized["account_ids"] = sorted(
         str(value) for value in set(payload.account_ids or [payload.blogger_id])
     )

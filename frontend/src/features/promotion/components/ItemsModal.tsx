@@ -55,7 +55,7 @@ export function ItemsModal({ target, onClose }: Props) {
       destroyOnHidden
     >
       <Typography.Paragraph style={{ marginTop: 16, color: token.colorTextSecondary }}>
-        {canAppend ? "推送发货前可添加本次合作款式，并选好每款颜色尺码；保留已确认款式，不改变服务费和发布账号，无需重新审批。" : "当前阶段只可调整已有款式的颜色尺码，不能再追加款式。"}
+        {canAppend ? "这里追加的款式共用本单发文和结款，不增加合作份数或费用。需要独立发文、独立结款的款式，请在谈款页另建合作；固定套装请先到商品与款式绑定。推送发货前补齐各款颜色尺码。" : "当前阶段只可调整已有款式的颜色尺码，不能再追加款式。"}
       </Typography.Paragraph>
       <Form
         form={form}

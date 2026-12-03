@@ -30,6 +30,7 @@ function initialRow(row: Negotiation): ActionRow {
 function inputError(item: ActionRow, action: BulkAction): string | null {
   if ((action === "review" || action === "final-review") && item.decision !== "approve" && !item.opinion.trim()) return "驳回或退回必须填写意见";
   if (action === "confirm-receiver") {
+    if (item.row.selection_pending || !item.row.style_id) return "请先从补齐选款和收货信息入口完成本份选款";
     const body = receiverConfirmBody(item.receiver);
     const missing = RECEIVER_FIELDS.filter(key => !body[key]);
     if (missing.length) return `请填写：${missing.map(key => RECEIVER_LABEL[key]).join("、")}`;
@@ -110,13 +111,14 @@ export function BulkActionModal({target, onClose}: {target: BulkActionTarget | n
   </Space>}>
     <Alert showIcon type="info" message="逐项按当前权限和阶段处理，不会自动执行下一阶段。成功项不再执行，未执行和失败项保留原因。" description={action === "review" ? MANAGER_REJECT_HINT : action === "final-review" ? FINAL_RETURN_HINT : action === "confirm-receiver" ? "请逐项核对收货信息，确认后各自生成一张推广单。" : "缺少必填信息的谈款，请先从列表编辑补齐。"} />
     {notice && <Alert type="warning" showIcon message={notice} style={{marginTop: 12}} />}
+    {(action === "review" || action === "final-review") && <Typography.Paragraph style={{marginTop: 12}}>本次核对 {items.length} 份独立合作，请逐份确认下方服务费；通过的每份合作将分别发文、结款。</Typography.Paragraph>}
     <Typography.Paragraph style={{marginTop: 12}}>共 {items.length} 项：成功 {success}，未执行 {items.filter(item => !item.uncertain && item.result?.status === "skipped").length}，失败 {items.filter(item => !item.uncertain && item.result?.status === "failed").length}，待核对 {items.filter(item => item.uncertain).length}。</Typography.Paragraph>
     <Space direction="vertical" style={{width: "100%"}}>{items.map(item => {
       const blocked = item.blocked || actionBlock(item.row, action);
       const locked = busy || readonly || !!blocked || item.uncertain || item.result?.status === "success";
       const proxy = action === "confirm-receiver" ? receiverProxyNotice(item.row, userId) : null;
       const selfNotice = item.result?.negotiation ? selfReviewNotice(item.result.negotiation) : null;
-      return <Card key={item.row.id} size="small" title={`${item.row.blogger_nickname || "博主"} · ${item.row.display_short_name || item.row.style_name || "待补款"}`}>
+      return <Card key={item.row.id} size="small" title={`${item.row.blogger_nickname || "博主"} · ${item.row.display_short_name || item.row.style_name || (item.row.selection_pending ? "博主未选款" : "待补款")}`}>
         <NegotiationSummary row={item.row} />
         {blocked && <Alert type="warning" message={`未执行：${blocked}`} style={{marginTop: 8}} />}
         {(action === "review" || action === "final-review") && <Space direction="vertical" style={{width: "100%", marginTop: 12}}>

@@ -210,7 +210,7 @@ export function NegotiationPage() {
         },
         manager_review: { label: "主管审核", onClick: open("manager_review") },
         final_review: { label: "老板审核", onClick: open("final_review") },
-        receiver_save: { label: "录收货信息", onClick: open("receiver") },
+        receiver_save: { label: record.selection_pending ? "补齐选款和收货信息" : "录收货信息", onClick: open("receiver") },
         receiver_confirm: { label: "确认收货并生成推广单", onClick: open("receiver") },
       },
     });
@@ -266,7 +266,7 @@ export function NegotiationPage() {
       render: (v: string | null, row) => (
         <div style={{ minWidth: 0 }}>
           <Space size={4} wrap>
-            <DisplayNameCell name={row.style_id ? (v ?? row.style_name) : "待补款"} fullTitle={row.goods_title} />
+            <DisplayNameCell name={row.style_id ? (v ?? row.style_name) : row.selection_pending ? "博主未选款" : "待补款"} fullTitle={row.goods_title} />
             {row.goods_is_suit && <Tag color="purple">套装</Tag>}
           </Space>
           {negotiationItemLines(row).map((line, i) => (
@@ -313,7 +313,8 @@ export function NegotiationPage() {
       render: (v: NegotiationStatus, row) => (
         <Space size={4} direction="vertical" align="start">
           <Space size={4} wrap>
-            <Tag color={negotiationStatusStyle(v).color}>{v === "草稿" && !row.style_id ? "草稿·待补款" : negotiationStatusStyle(v).label}</Tag>
+            <Tag color={negotiationStatusStyle(v).color}>{v === "草稿" && !row.style_id ? (row.selection_pending ? "草稿·博主未选款" : "草稿·待补款") : negotiationStatusStyle(v).label}</Tag>
+            {v !== "草稿" && row.selection_pending && <Tag color="orange">待选款</Tag>}
             {row.overdue && (
               <Tag
                 color="red"

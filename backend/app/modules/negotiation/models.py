@@ -12,6 +12,7 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -53,6 +54,11 @@ class Negotiation(TenantScopedModel):
         ForeignKey("blogger.id", ondelete="RESTRICT"),
         nullable=False,
     )
+    selection_pending: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    """明确约定博主尚未选款；审批费用后补真实商品，不用虚拟款式占位。"""
+
     style_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True),
         ForeignKey("style.id", ondelete="RESTRICT"),
@@ -197,8 +203,13 @@ class Negotiation(TenantScopedModel):
         ),
         CheckConstraint("quote_amount >= 0", name="ck_negotiation_quote_amount_nonneg"),
         CheckConstraint(
-            "status = '草稿' OR (style_id IS NOT NULL AND quote_amount IS NOT NULL)",
+            "status = '草稿' OR ((style_id IS NOT NULL OR selection_pending) "
+            "AND quote_amount IS NOT NULL)",
             name="ck_negotiation_submitted_complete",
+        ),
+        CheckConstraint(
+            "NOT selection_pending OR (style_id IS NULL AND goods_main_id IS NULL)",
+            name="ck_negotiation_pending_selection",
         ),
         CheckConstraint(
             "style_id IS NOT NULL OR goods_main_id IS NULL",

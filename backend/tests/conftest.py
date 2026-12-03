@@ -864,6 +864,7 @@ async def negotiation_factory(session: AsyncSession, tenant_a: Any) -> Any:
                     "creation_group_id",
                     "creation_pr_id",
                     "creation_request_hash",
+                    "selection_pending",
                     "cooperation_mode",
                     "platform",
                     "scheduled_publish_date",

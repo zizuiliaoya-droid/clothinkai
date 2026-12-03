@@ -26,6 +26,7 @@ from app.modules.negotiation.schemas import (
     NegotiationReceiverUpdate,
     NegotiationResponse,
     NegotiationReviewRequest,
+    NegotiationSelectionUpdate,
     NegotiationUpdate,
     OthersInProgressItem,
 )
@@ -200,6 +201,20 @@ async def update_negotiation(
 ) -> NegotiationResponse:
     """编辑（N2）：只在草稿 / 老板退回、本人；改完状态不变，重提走提交。换商品时明细整组重建。"""
     return await _svc(session).update(negotiation_id, payload, user)
+
+
+@router.put(
+    "/{negotiation_id}/selection",
+    response_model=NegotiationResponse,
+    dependencies=[require_permission(SCOPE, "write")],
+)
+async def complete_selection(
+    negotiation_id: UUID,
+    payload: NegotiationSelectionUpdate,
+    session: SessionDep,
+    user: CurrentActiveUser,
+) -> NegotiationResponse:
+    return await _svc(session).select_goods(negotiation_id, payload, user)
 
 
 @router.post(

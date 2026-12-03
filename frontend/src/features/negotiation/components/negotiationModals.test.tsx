@@ -24,6 +24,7 @@ const api = vi.hoisted(() => ({
   getNegotiation: vi.fn(),
   saveNegotiationReceiver: vi.fn(),
   confirmNegotiationReceiver: vi.fn(),
+  completeNegotiationSelection: vi.fn(),
   othersInProgress: vi.fn(),
   negotiationGoodsMembers: vi.fn(),
 }));
@@ -303,7 +304,7 @@ describe("NegotiationFormModal", () => {
     expect(await screen.findByText("草稿·待补款")).toBeTruthy();
     fireEvent.click(button("保存并提交"));
     expect(await screen.findByText("还缺：款式")).toBeTruthy();
-    expect(screen.getByText("提交审核前必填")).toBeTruthy();
+    expect(screen.getByText("选择款式，或勾选上方“博主未选款”")).toBeTruthy();
     expect(screen.queryByText(/缺：颜色尺码/)).toBeNull();
     expect(api.submitNegotiation).not.toHaveBeenCalled();
     fireEvent.click(button("保存草稿"));
@@ -322,6 +323,18 @@ describe("NegotiationFormModal", () => {
     fireEvent.click(button("保存草稿"));
     await waitFor(() => expect(api.updateNegotiation).toHaveBeenCalledWith("n-1",
       expect.objectContaining({ style_id: null, goods_main_id: null, items: [] })));
+  });
+
+  it("勾选博主未选款后清掉原商品和SKU，允许保存并提交原单", async () => {
+    const selected = row({selection_pending: true, style_id: null, goods_main_id: null, items: []});
+    api.updateNegotiation.mockResolvedValue(selected);
+    api.submitNegotiation.mockResolvedValue({...selected, status: "主管待审"});
+    render(wrap(<NegotiationFormModal target={{editing: row()}} onClose={() => {}} />));
+    await screen.findByText("白色 / S");
+    fireEvent.click(screen.getByLabelText("博主未选款"));
+    fireEvent.click(button("保存并提交"));
+    await waitFor(() => expect(api.updateNegotiation).toHaveBeenCalledWith("n-1", expect.objectContaining({selection_pending: true, style_id: null, goods_main_id: null, items: []})));
+    await waitFor(() => expect(api.submitNegotiation).toHaveBeenCalledWith("n-1"));
   });
 
   it("未知服务费提交后缺项显示在表单，不把空值变成0", async () => {
@@ -548,6 +561,18 @@ describe("NegotiationReceiverModal", () => {
     actions: { receiver_save: { state: "enabled" as const }, receiver_confirm: { state: "enabled" as const } },
     fields: { receiver: { state: "edit" as const } },
   };
+
+  it("未选款时可保留地址但不能直接生成推广单，提供补选款入口", async () => {
+    const pending = row({status: "待补收货地址", selection_pending: true, style_id: null, items: [], ui: receiverUi,
+      receiver_name: "张三", receiver_phone: "13800000000", receiver_address: "杭州"});
+    api.getNegotiation.mockResolvedValue(pending);
+    render(wrap(<NegotiationReceiverModal target={{row: pending, action: {state: "enabled"}}} onClose={() => {}} />));
+    await screen.findByText("本份合作待选款");
+    fireEvent.click(button("确认并生成推广单"));
+    expect(await screen.findByText("请先确认本份选款，再生成推广单")).toBeTruthy();
+    expect(api.confirmNegotiationReceiver).not.toHaveBeenCalled();
+    expect(screen.getByRole("combobox", {name: "补选款式"})).toBeTruthy();
+  });
 
   it("主管代录：带出收货建议；颜色尺码未填只提示，二次确认后仍可生成推广单", async () => {
     useAuthStore.setState({

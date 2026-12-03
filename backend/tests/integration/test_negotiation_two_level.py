@@ -1246,6 +1246,7 @@ class TestSubmit:
         amended_account_snapshot = {**account_snapshot, "price_source": "manual"}
         snapshot = {
             "blogger_id": str(world.blogger.id),
+            "selection_pending": False,
             "style_id": str(world.style.id),
             "goods_main_id": None,
             "goods_items": [[str(world.style.id), str(world.sku.id)]],

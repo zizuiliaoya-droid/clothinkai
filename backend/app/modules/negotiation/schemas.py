@@ -32,6 +32,7 @@ class NegotiationCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     blogger_id: UUID
+    selection_pending: bool = False
     account_ids: AccountIds | None = None
     style_id: UUID | None = None
     """草稿可不选款；未选款时商品为空、明细为空，提交前必须补齐。"""
@@ -60,6 +61,7 @@ class NegotiationUpdate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     blogger_id: UUID | None = None
+    selection_pending: bool | None = None
     account_ids: AccountIds | None = None
     style_id: UUID | None = None
     goods_main_id: UUID | None = None
@@ -72,6 +74,15 @@ class NegotiationUpdate(BaseModel):
     remark: str | None = None
     items: list[GoodsItemIn] | None = Field(default=None, max_length=10)
     """编辑时选的颜色尺码（偏差 4）。传了整组替换（款式集合 = 商品成员）；不传时只有换了款式 / 商品才按新成员重建空行。"""
+
+
+class NegotiationSelectionUpdate(BaseModel):
+    """审批后只补原先未选的商品，不允许携带费用、账号或合作模式变更。"""
+
+    model_config = ConfigDict(extra="forbid")
+    style_id: UUID
+    goods_main_id: UUID | None = None
+    items: list[GoodsItemIn] | None = Field(default=None, max_length=10)
 
 
 class NegotiationReviewRequest(BaseModel):
@@ -203,6 +214,7 @@ class NegotiationResponse(BaseModel):
     """「复制为新谈款」的来源。"""
     blogger_id: UUID
     blogger_nickname: str | None = None
+    selection_pending: bool = False
     style_id: UUID | None
     style_code: str | None = None
     style_name: str | None = None

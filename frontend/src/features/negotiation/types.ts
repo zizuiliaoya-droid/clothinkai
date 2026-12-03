@@ -58,6 +58,7 @@ export interface ReceiverSuggestion {
 }
 
 export interface Negotiation {
+  selection_pending?: boolean;
   account_snapshot?: AccountSnapshot | null;
   comment_state?: import("@/features/flow/engagement").CommentState | null;
   follow_up?: import("@/features/flow/engagement").FollowUpState | null;
@@ -151,6 +152,7 @@ export interface NegotiationFilters {
 }
 
 export interface NegotiationCreate {
+  selection_pending?: boolean;
   account_ids?: string[];
   blogger_id: string;
   style_id?: string | null;
@@ -167,6 +169,7 @@ export interface NegotiationCreate {
 }
 
 export interface NegotiationUpdate {
+  selection_pending?: boolean;
   account_ids?: string[];
   blogger_id?: string;
   style_id?: string | null;

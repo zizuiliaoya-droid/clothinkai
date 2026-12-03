@@ -20,6 +20,7 @@ import type {
 } from "./types";
 
 export interface NegotiationFormValues {
+  selection_pending?: boolean;
   account_ids?: string[];
   blogger_id?: string | null;
   style_id?: string | null;
@@ -66,6 +67,7 @@ export function negotiationFormInitial(
   row: Pick<
     Negotiation,
     | "account_snapshot"
+    | "selection_pending"
     | "blogger_id"
     | "style_id"
     | "goods_main_id"
@@ -82,6 +84,7 @@ export function negotiationFormInitial(
     if (i.sku_id) items[i.style_id] = i.sku_id;
   }
   return {
+    selection_pending: row.selection_pending ?? false,
     account_ids: row.account_snapshot?.accounts.map(a => a.account_id),
     blogger_id: row.blogger_id,
     style_id: row.style_id,
@@ -113,7 +116,8 @@ export function negotiationPayload(
 ): NegotiationCreate {
   const payload: NegotiationCreate = {
     blogger_id: values.blogger_id ?? "",
-    style_id: values.style_id || null,
+    selection_pending: values.selection_pending ?? false,
+    style_id: values.selection_pending ? null : values.style_id || null,
     cooperation_mode: values.cooperation_mode as CooperationMode,
     platform: values.platform || undefined,
     scheduled_publish_date: values.scheduled_publish_date
@@ -154,14 +158,13 @@ export function rebuildOnGoodsChange(
 
 /** 提交前自查（保存草稿不调）：缺的项按后端卡点的键与顺序给出，交给 missingFieldsFor 标红。 */
 export function negotiationSubmitMissing(
-  values: NegotiationFormValues,
-  _members: readonly GoodsMember[]
+  values: NegotiationFormValues
 ): GateMissingItem[] {
   const missing: GateMissingItem[] = [];
   const add = (key: keyof typeof SUBMIT_GATE_LABEL) =>
     missing.push({ key, label: SUBMIT_GATE_LABEL[key] });
   if (!values.blogger_id) add("blogger_id");
-  if (!values.style_id) add("style_id");
+  if (!values.style_id && !values.selection_pending) add("style_id");
   if (!values.cooperation_mode) add("cooperation_mode");
   if (!values.platform) add("platform");
   if (!values.scheduled_publish_date) add("scheduled_publish_date");

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, DatePicker, Form, Modal, Select, Space, Table, Typography, message } from "antd";
+import { Alert, Button, DatePicker, Form, InputNumber, Modal, Select, Space, Table, Typography, message } from "antd";
 import dayjs from "dayjs";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BloggerSelect } from "@/components/RemoteSelect/BloggerSelect";
@@ -31,8 +31,10 @@ export function BulkCreateModal({open, onClose, onEdit}: Props) {
   const [busy, setBusy] = useState(false);
   const [bloggerLabel, setBloggerLabel] = useState("");
   const [reference, setReference] = useState<string | null>(null);
+  const [pendingCount, setPendingCount] = useState(1);
+  const [canWriteAmount, setCanWriteAmount] = useState(false);
   const [editor, setEditor] = useState<{key: string; target: NegotiationFormTarget} | null>(null);
-  const ignorePermission = useCallback(() => {}, []);
+  const receivePermissions = useCallback((write: boolean, ready: boolean) => setCanWriteAmount(write && ready), []);
   const changedAccounts = useCallback(() => setReference(null), []);
   const options = useQuery({queryKey: ["styles", "bulk-picker", keyword], queryFn: () => listStyles({page: 1, page_size: 50, keyword: keyword || undefined}), enabled: open && pickerOpen});
   const pending = rows.some(row => row.uncertain || row.result?.status !== "success");
@@ -43,6 +45,18 @@ export function BulkCreateModal({open, onClose, onEdit}: Props) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [pending]);
   const updateRow = (key: string, patch: Partial<CreateDraftRow>) => setRows(previous => previous.map(row => row.key === key ? {...row, ...patch} : row));
+  async function addPendingRows() {
+    if (readonly || busy) return;
+    let values: NegotiationFormValues;
+    try {values = {...form.getFieldsValue(true), ...await form.validateFields()};} catch {return;}
+    if (rows.length + pendingCount > BULK_LIMIT) {message.warning("一次最多50份合作"); return;}
+    const added = Array.from({length: pendingCount}, (_, i): CreateDraftRow => {
+      const payload = negotiationPayload({...values, selection_pending: true, style_id: null, goods_main_id: null}, []);
+      delete payload.quote_amount;
+      return {key: crypto.randomUUID(), title: `未选款合作 ${rows.length + i + 1}`, bloggerLabel, payload, members: []};
+    });
+    setRows(previous => [...previous, ...added]);
+  }
   async function addRows() {
     if (readonly || busy || !styles.length) return;
     let values: NegotiationFormValues;
@@ -117,11 +131,11 @@ export function BulkCreateModal({open, onClose, onEdit}: Props) {
       <Button disabled={busy || pending || readonly} onClick={newGroup}>开始新一组</Button>
       <Button type="primary" disabled={!rows.length || busy || readonly || !pending} loading={busy} onClick={() => void createRows()}>{rows.some(row => row.uncertain) ? "核对并重试待处理行" : "保存未成功的草稿"}</Button>
     </Space>}>
-      <Alert type="info" showIcon message="每行独立保存为草稿，不会自动提交或审核。套装只保留一行，后续仍按主管、老板、收货确认依次处理。" description="成功行不再新建；失败行可修改后重试。结果未收到时先核对，保留本页直到核对完成，刷新会丢失尚未保存的输入。" />
+      <Alert type="info" showIcon message="一行是一份独立合作：逐份定价、审批，分别生成推广单、记录发文和结款。预先绑定的套装只占一行。" description="还没选款可先添加未选款合作，审批后再逐份补款。双平台属于同一份合作的发布账号，不会增加合作份数。成功行不再新建；结果未收到时请保留本页核对，刷新会丢失未保存的输入。" />
       <Form name="bulk-defaults" form={form} layout="vertical" initialValues={{cooperation_mode: "寄拍", platform: "小红书"}} disabled={busy || readonly} style={{marginTop: 16}}>
         <Form.Item name="blogger_id" label="本组默认博主" rules={[{required: true, message: "请选择博主"}]}><BloggerSelect forNewCooperation onChange={(_, option) => {setBloggerLabel(option?.label ?? "博主"); form.setFieldValue("account_ids", undefined); changedAccounts();}} /></Form.Item>
         <Form.Item name="platform" hidden><Select /></Form.Item>
-        <AccountSelection form={form} enabled={open} legacy={false} onSelectionChange={changedAccounts} onReference={setReference} onPermissions={ignorePermission} />
+        <AccountSelection form={form} enabled={open} legacy={false} onSelectionChange={changedAccounts} onReference={setReference} onPermissions={receivePermissions} />
         <Space align="start" wrap>
           <Form.Item name="cooperation_mode" label="默认合作模式" rules={[{required: true}]}><Select style={{width: 150}} options={["寄拍", "送拍", "置换"].map(value => ({value, label: value}))} /></Form.Item>
           <Form.Item name="scheduled_publish_date" label="默认约定发布日"><DatePicker disabledDate={d => d.isBefore(dayjs().startOf("day"))} /></Form.Item>
@@ -134,12 +148,21 @@ export function BulkCreateModal({open, onClose, onEdit}: Props) {
             notFoundContent={options.isError ? "款式读取失败，请重试" : "搜索款号或款名"} />
           <Button disabled={busy || readonly || !styles.length} onClick={() => void addRows()}>生成逐行草稿</Button>
         </Space.Compact>
+        <Space wrap style={{marginBottom: 16}}>
+          <span>博主未选款，先确认合作份数</span>
+          <InputNumber aria-label="未选款合作份数" min={1} max={50} precision={0} value={pendingCount} onChange={v => setPendingCount(v ?? 1)} />
+          <Button disabled={busy || readonly} onClick={() => void addPendingRows()}>添加未选款合作</Button>
+        </Space>
       </Form>
       <Typography.Paragraph>共 {rows.length} / 50 行；成功 {rows.filter(row => !row.uncertain && row.result?.status === "success").length}，失败 {rows.filter(row => !row.uncertain && row.result?.status === "failed").length}，待核对 {rows.filter(row => row.uncertain).length}。已成功单据从原编辑入口修改。</Typography.Paragraph>
       <Table rowKey="key" dataSource={rows} pagination={false} size="small" scroll={{x: 900, y: 400}} columns={[
         {title: "款项", key: "title", width: 190, render: (_, row) => <>{row.title}<div>{row.bloggerLabel}</div></>},
         {title: "约定日期", key: "date", width: 160, render: (_, row) => <DatePicker aria-label={`${row.title}约定日期`} value={row.payload.scheduled_publish_date ? dayjs(row.payload.scheduled_publish_date) : null} disabled={busy || readonly || row.uncertain || row.result?.status === "success"} disabledDate={d => d.isBefore(dayjs().startOf("day"))} onChange={date => updateRow(row.key, {payload: {...row.payload, scheduled_publish_date: date?.format("YYYY-MM-DD") ?? null}, result: undefined})} />},
-        {title: "服务费", key: "amount", width: 160, render: (_, row) => row.result?.negotiation ? (row.result.negotiation.quote_amount == null ? "—" : `¥${row.result.negotiation.quote_amount}`) : row.payload.cooperation_mode === "置换" ? "置换 ¥0" : row.payload.quote_amount == null ? "未手填，按参考标价" : `¥${row.payload.quote_amount}`},
+        {title: "本份服务费", key: "amount", width: 170, render: (_, row) => row.result?.negotiation ? (row.result.negotiation.quote_amount == null ? "—" : `¥${row.result.negotiation.quote_amount}`) : row.payload.cooperation_mode === "置换" ? "置换 ¥0" : <InputNumber aria-label={`${row.title}服务费`} min={0} precision={2} prefix="¥" placeholder="未填按参考标价" value={row.payload.quote_amount == null ? null : Number(row.payload.quote_amount)} disabled={!canWriteAmount || busy || readonly || row.uncertain || row.result?.status === "success"} onChange={v => {
+          const payload = {...row.payload};
+          if (v == null) delete payload.quote_amount; else payload.quote_amount = String(v);
+          updateRow(row.key, {payload, result: undefined});
+        }} />},
         {title: "逐行结果", key: "result", render: (_, row) => <>{row.preparationError || resultLabel(row.result, row.uncertain)}{row.result?.negotiation_id && <div>单据 ID：{row.result.negotiation_id}</div>}</>},
         {title: "操作", key: "action", width: 170, render: (_, row) => <Space>
           {row.result?.status === "success" ? <Button size="small" disabled={!row.result.negotiation?.ui?.actions?.edit || row.result.negotiation.ui.actions.edit.state !== "enabled" || readonly} onClick={() => {if (row.result?.negotiation) onEdit(row.result.negotiation);}}>编辑已建单</Button> : <>
@@ -150,7 +173,7 @@ export function BulkCreateModal({open, onClose, onEdit}: Props) {
       ]} />
     </Modal>
     <NegotiationFormModal target={editor?.target ?? null} onClose={() => setEditor(null)} onPrepare={(payload, _values, members) => {
-      if (editor && !readonly) updateRow(editor.key, {payload, members, preparationError: undefined, result: undefined, bloggerLabel: payload.blogger_id === editor.target.prepared?.values.blogger_id ? editor.target.prepared.bloggerLabel : "已调整主账号", title: members.length > 1 ? `${members.map(m => m.display_short_name).join("＋")}（套装，一单）` : members[0]?.display_short_name || "待补款"});
+      if (editor && !readonly) updateRow(editor.key, {payload, members, preparationError: undefined, result: undefined, bloggerLabel: payload.blogger_id === editor.target.prepared?.values.blogger_id ? editor.target.prepared.bloggerLabel : "已调整主账号", title: members.length > 1 ? `${members.map(m => m.display_short_name).join("＋")}（套装，一单）` : members[0]?.display_short_name || (payload.selection_pending ? "未选款合作" : "待补款")});
     }} />
   </>;
 }
