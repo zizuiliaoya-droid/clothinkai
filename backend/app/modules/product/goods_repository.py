@@ -43,8 +43,17 @@ class GoodsRepository:
 
     # ----------------------- get / exists ----------------------- #
 
-    async def get_by_id(self, goods_id: UUID, *, include_deleted: bool = False) -> GoodsMain | None:
-        goods = await self._session.get(GoodsMain, goods_id)
+    async def get_by_id(
+        self,
+        goods_id: UUID,
+        *,
+        include_deleted: bool = False,
+        tenant_id: UUID | None = None,
+    ) -> GoodsMain | None:
+        stmt = select(GoodsMain).where(GoodsMain.id == goods_id)
+        if tenant_id is not None:
+            stmt = stmt.where(GoodsMain.tenant_id == tenant_id)
+        goods = await self._session.scalar(stmt)
         if goods is None:
             return None
         if goods.is_deleted and not include_deleted:
@@ -102,7 +111,9 @@ class GoodsRepository:
             params["is_suit"] = filters.is_suit
         if filters.unlinked_only:
             clauses.append(
-                "NOT EXISTS (SELECT 1 FROM platform_product pp WHERE pp.goods_main_id = g.id)"
+                """NOT EXISTS (SELECT 1 FROM platform_product pp WHERE pp.tenant_id=g.tenant_id AND
+                (pp.goods_main_id = g.id OR EXISTS (SELECT 1 FROM platform_product_goods pg
+                  WHERE pg.platform_product_id=pp.id AND pg.tenant_id=g.tenant_id AND pg.goods_main_id=g.id)))"""
             )
         if filters.keyword:
             clauses.append(
@@ -112,7 +123,8 @@ class GoodsRepository:
                         SELECT 1 FROM goods_style_item gi
                         JOIN style s ON s.id = gi.style_id
                         WHERE gi.goods_main_id = g.id
-                          AND (s.style_code ILIKE :kw OR s.style_name ILIKE :kw)
+                          AND (s.style_code ILIKE :kw OR s.style_name ILIKE :kw
+                               OR s.short_name ILIKE :kw)
                     ))"""
             )
             params["kw"] = f"%{filters.keyword}%"
@@ -150,7 +162,9 @@ class GoodsRepository:
                            (
                                SELECT COUNT(*)
                                FROM platform_product pp
-                               WHERE pp.goods_main_id = g.id
+                               WHERE pp.tenant_id=g.tenant_id AND (pp.goods_main_id = g.id OR EXISTS (
+                                 SELECT 1 FROM platform_product_goods pg WHERE pg.platform_product_id=pp.id
+                                   AND pg.tenant_id=g.tenant_id AND pg.goods_main_id=g.id))
                            ) AS link_count
                     FROM goods_main g
                     LEFT JOIN brand b ON b.id = g.brand_id
@@ -179,7 +193,7 @@ class GoodsRepository:
                     """
                     SELECT gi.goods_main_id, gi.id, gi.style_id, gi.single_goods_cost,
                            gi.sort_order, gi.is_active,
-                           s.style_code, s.style_name,
+                           s.style_code, s.style_name, s.short_name AS style_short_name,
                            s.main_image_key, s.external_image_url
                     FROM goods_style_item gi
                     LEFT JOIN style s ON s.id = gi.style_id
@@ -242,16 +256,26 @@ class GoodsRepository:
                 text(
                     """
                     SELECT
-                        (SELECT COUNT(*) FROM platform_product WHERE goods_main_id = :gid)
+                        (SELECT COUNT(*) FROM platform_product pp
+                         WHERE pp.goods_main_id = :gid OR EXISTS (
+                           SELECT 1 FROM platform_product_goods linked
+                           WHERE linked.platform_product_id = pp.id
+                             AND linked.goods_main_id = :gid))
                             AS platform_links,
                         (SELECT COUNT(*) FROM promotion WHERE goods_main_id = :gid)
-                            AS promotions
+                            AS promotions,
+                        (SELECT COUNT(*) FROM negotiation WHERE goods_main_id = :gid)
+                            AS negotiations
                     """
                 ),
                 {"gid": goods_main_id},
             )
         ).one()
-        return {"platform_links": int(row[0]), "promotions": int(row[1])}
+        return {
+            "platform_links": int(row[0]),
+            "promotions": int(row[1]),
+            "negotiations": int(row[2]),
+        }
 
     # ----------------------- write ----------------------- #
 

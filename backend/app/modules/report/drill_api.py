@@ -49,6 +49,7 @@ async def list_drill_promotions(
     goods_id: Annotated[UUID | None, Query(description="归属商品")] = None,
     season: Annotated[list[str] | None, Query(description="季节多选，≤ 20 个")] = None,
     publish_status: Annotated[Literal["已发布", "未发布", "已取消"] | None, Query()] = None,
+    sales_scope: bool = False,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> DrillPromotionPage:
@@ -68,6 +69,7 @@ async def list_drill_promotions(
         goods_id=goods_id,
         seasons=season,
         publish_status=publish_status,
+        sales_scope=sales_scope,
         page=page,
         page_size=page_size,
         field_ctx=await build_field_perm_context(user.id, session),

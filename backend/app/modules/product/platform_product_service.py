@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from uuid import UUID
 
 from sqlalchemy import func, select, text
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,7 +16,7 @@ from app.core.exceptions import DuplicateResourceError, ResourceNotFoundError, V
 from app.modules.product.goods_models import GoodsMain, GoodsStyleItem
 from app.modules.product.goods_schemas import goods_display_name
 from app.modules.product.models import Sku, Style
-from app.modules.product.platform_product_models import PlatformProduct
+from app.modules.product.platform_product_models import PlatformProduct, PlatformProductGoods
 from app.modules.product.platform_product_schemas import (
     PlatformProductCreate,
     PlatformProductResponse,
@@ -192,6 +193,56 @@ class PlatformProductService:
     # ------------------------------------------------------------------ #
     # create（HTTP，严格新建）
     # ------------------------------------------------------------------ #
+    async def associate(
+        self, payload: PlatformProductCreate, user_id: UUID
+    ) -> PlatformProductResponse:
+        """商品入口：同ID关联既有链接，既不复制销售，也不抢原归属。"""
+        await self._validate_refs(payload.style_id, payload.sku_id)
+        goods_id = await self._resolve_goods(payload.style_id, payload.goods_main_id)
+        if goods_id is None:
+            raise ValidationError("请先选择合作商品")
+        existing = await self._find(payload.platform, payload.platform_id)
+        if existing is None:
+            return await self.create(
+                payload.model_copy(update={"goods_main_id": goods_id}), user_id
+            )
+        if not existing.is_active or existing.goods_main_id is None:
+            raise ValidationError("该链接已停用或尚无销售归属，请先在平台链接页完成设置")
+        if existing.channel != payload.channel:
+            raise ValidationError("该平台ID的渠道与所选渠道不同，请保持原渠道")
+        if existing.goods_main_id != goods_id:
+            await self._session.execute(
+                insert(PlatformProductGoods)
+                .values(
+                    tenant_id=existing.tenant_id,
+                    platform_product_id=existing.id,
+                    goods_main_id=goods_id,
+                )
+                .on_conflict_do_nothing(
+                    index_elements=["tenant_id", "platform_product_id", "goods_main_id"]
+                )
+            )
+            await self._audit.log(
+                action="platform_product.associate",
+                resource="platform_product",
+                resource_id=existing.id,
+                after={"cooperation_goods_id": str(goods_id)},
+                user_id=user_id,
+            )
+        await self._session.commit()
+        return await self._to_response(existing)
+
+    async def _has_cooperation_target(self, pp_id: UUID) -> bool:
+        return bool(
+            await self._session.scalar(
+                text("""
+            SELECT EXISTS(SELECT 1 FROM negotiation WHERE sales_platform_product_id=:id)
+                OR EXISTS(SELECT 1 FROM promotion WHERE sales_platform_product_id=:id)
+        """),
+                {"id": pp_id},
+            )
+        )
+
     async def create(
         self, payload: PlatformProductCreate, user_id: UUID
     ) -> PlatformProductResponse:
@@ -285,6 +336,11 @@ class PlatformProductService:
             pp.goods_main_id = await self._resolve_goods_keep_if_valid(
                 pp.style_id, pp.goods_main_id
             )
+        if (pp.channel, pp.goods_main_id) != (before[1], before[2]):
+            if await self._has_cooperation_target(pp.id):
+                raise ValidationError(
+                    "该链接已用于合作费用核算，不能改变销售归属或渠道；请另建销售链接"
+                )
         await self._session.flush()
         if _report_fields(pp) != before:
             await self._invalidate_summary(pp.tenant_id)
@@ -306,6 +362,8 @@ class PlatformProductService:
         pp = await self._session.get(PlatformProduct, pp_id)
         if pp is None:
             raise PlatformProductNotFoundError("平台商品映射不存在")
+        if await self._has_cooperation_target(pp.id):
+            raise ValidationError("该链接已有合作核算记录，请停用而不要删除")
         tenant_id = pp.tenant_id
         await self._session.delete(pp)
         await self._invalidate_summary(tenant_id)
@@ -364,7 +422,10 @@ class PlatformProductService:
             clauses.append("pp.style_id = :style_id")
             params["style_id"] = style_id
         if goods_main_id is not None:
-            clauses.append("pp.goods_main_id = :goods_main_id")
+            clauses.append("""(pp.goods_main_id = :goods_main_id OR EXISTS (
+                SELECT 1 FROM platform_product_goods pg
+                WHERE pg.tenant_id=pp.tenant_id AND pg.platform_product_id=pp.id
+                  AND pg.goods_main_id=:goods_main_id))""")
             params["goods_main_id"] = goods_main_id
         if platform:
             clauses.append("pp.platform = :platform")

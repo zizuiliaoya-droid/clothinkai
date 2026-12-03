@@ -13,7 +13,7 @@ export function NegotiationSummary({ row }: Props) {
       <Descriptions.Item label="博主">{row.blogger_nickname ?? "—"}</Descriptions.Item>
       <Descriptions.Item label="合作份数">1 份（本单独立发文、结款；套装和双平台不加份数）</Descriptions.Item>
       <Descriptions.Item label="商品">
-        <span title={row.goods_title ?? undefined}>{row.style_id ? (row.display_short_name ?? row.style_name ?? "—") : row.selection_pending ? "博主未选款（审批后补选）" : "待补款"}</span>
+        <span title={row.goods_title ?? undefined}>{row.style_id ? (row.cooperation_label ?? row.display_short_name ?? row.style_name ?? "—") : row.selection_pending ? "博主未选款（审批后补选）" : "待补款"}</span>
         {row.goods_is_suit && (
           <Tag color="purple" style={{ marginInlineStart: 8 }}>
             套装

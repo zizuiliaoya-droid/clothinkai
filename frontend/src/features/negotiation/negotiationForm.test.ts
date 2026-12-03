@@ -130,15 +130,23 @@ describe("negotiationItemsPayload / negotiationPayload", () => {
     });
   });
 
-  it("没选商品不传 goods_main_id、不知道成员不传 items（交后端推定 / 建空行）；服务费 0 照传", () => {
+  it("无商品归属旧单保留null，不从款式反推新套装；服务费0照传", () => {
     const p = negotiationPayload(
       { ...full, goods_main_id: null, quote_amount: 0, scheduled_publish_date: null },
       []
     );
-    expect(p).not.toHaveProperty("goods_main_id");
+    expect(p.goods_main_id).toBeNull();
     expect(p).not.toHaveProperty("items");
     expect(p.quote_amount).toBe("0");
     expect(p.scheduled_publish_date).toBeNull();
+  });
+  it("编辑保留原销售链接或明确无链接，换商品未选择时交后端唯一归集", () => {
+    for (const sales_platform_product_id of ["pp-old", null]) {
+      const initial = negotiationFormInitial({...row, sales_platform_product_id});
+      expect(negotiationPayload(initial, [top]).sales_platform_product_id).toBe(sales_platform_product_id);
+    }
+    expect(negotiationPayload({...full, sales_platform_product_id: undefined}, [top])).not.toHaveProperty("sales_platform_product_id");
+    expect(negotiationPayload({...full, selection_pending: true, sales_platform_product_id: "pp-old"}, [top]).sales_platform_product_id).toBeNull();
   });
 });
 

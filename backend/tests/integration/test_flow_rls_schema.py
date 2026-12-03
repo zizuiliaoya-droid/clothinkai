@@ -25,6 +25,7 @@ from app.modules.auth.default_roles import DEFAULT_ROLES
 
 # 每个流程线 PR 建的新表加到这里（PR-2 起：promotion_item、negotiation_item、line_event……）
 RLS_TABLES: tuple[str, ...] = (
+    "platform_product_goods",
     "import_conflict",
     "promotion_item",
     # PR-3（063）

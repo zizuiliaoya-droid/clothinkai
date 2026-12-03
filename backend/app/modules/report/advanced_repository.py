@@ -29,6 +29,11 @@ from app.modules.promotion.goods_attribution import (
 from app.modules.promotion.goods_attribution import (
     PROMO_GOODS_LATERAL as _PROMO_GOODS_LATERAL,
 )
+from app.modules.promotion.goods_attribution import (
+    PROMO_SALES_CHANNEL,
+    PROMO_SALES_ID,
+    PROMO_SALES_JOIN,
+)
 from app.modules.promotion.urge_calculator import URGE_STATUS_SQL_EXPR, UrgeThresholds
 from app.modules.report.pr_scope import PrParam, PrScope, pr_scope_from_param
 
@@ -57,6 +62,12 @@ _ADD_CART_SUM = "COALESCE(SUM(q.add_cart_count), 0)"
 GOODS_META_COLUMNS = """
   g.id AS goods_id, g.goods_code AS goods_code,
   g.goods_title AS goods_title, g.short_name AS goods_short_name, g.is_suit AS is_suit,
+  EXISTS (
+    SELECT 1 FROM platform_product sp
+    JOIN platform_product_goods sg ON sg.platform_product_id=sp.id AND sg.tenant_id=sp.tenant_id
+    WHERE sp.goods_main_id=g.id AND sg.goods_main_id<>g.id
+      AND sp.tenant_id=g.tenant_id
+  ) AS shared_sales,
   -- 商品主图只取成员款式已上传的主图（8a-2，设计 §7.2：goods_main.main_image_key 是 037 / 041
   -- 从款式复制来的 key，款式换图后成了死链，已废弃不读）
   (
@@ -681,16 +692,16 @@ class ProductionRepository:
             ),
             promos AS (
               -- 商品归属：自己记的归属优先，为空回落主商品推定（_PROMO_GOODS_LATERAL）
-              SELECT {_PROMO_GOODS_ID} AS goods_id,
+              SELECT {PROMO_SALES_ID} AS goods_id, {PROMO_SALES_CHANNEL} AS channel,
                      -- 站外推广成本 = 博主服务费 + 样品成本 + 寄回运费（PRD V1.4 §9）。
                      -- total_promo_cost 是生成列，口径集中在数据库，报表只读不算。
                      COALESCE(SUM(p.total_promo_cost), 0) AS promo_cost
               FROM promotion p
-              {_PROMO_GOODS_LATERAL}
+              {PROMO_SALES_JOIN}
               WHERE p.tenant_id = :tenant_id
                 AND p.cooperation_date BETWEEN :date_from AND :date_to
                 AND p.is_active = true AND p.publish_status = '已发布'
-              GROUP BY {_PROMO_GOODS_ID}
+              GROUP BY {PROMO_SALES_ID}, {PROMO_SALES_CHANNEL}
             ),
             brushing AS (
               -- 剔除与否只看 exclude_from_roi，不再叠加 order_type 判断：
@@ -753,7 +764,7 @@ class ProductionRepository:
                        0, 0, 0
                 FROM ads
                 UNION ALL
-                SELECT goods_id, CAST('普通' AS varchar(16)), 0, 0, 0, 0, 0, promo_cost,
+                SELECT goods_id, channel, 0, 0, 0, 0, 0, promo_cost,
                        0, 0, 0, 0, 0
                 FROM promos
                 UNION ALL
@@ -887,6 +898,48 @@ class ProductionRepository:
             for r in rows
         }
 
+    async def cooperation_breakdown(
+        self,
+        *,
+        tenant_id: UUID,
+        date_from: date,
+        date_to: date,
+        goods_ids: Sequence[UUID],
+    ) -> list[Mapping[str, Any]]:
+        """共享销售归集下的合作成本，仅已发布成本与投产主表对齐，不推算组合成交。"""
+        if not goods_ids:
+            return []
+        rows = await self._s.execute(
+            text(f"""
+            SELECT {PROMO_SALES_ID} AS sales_goods_id, {PROMO_SALES_CHANNEL} AS channel,
+                   {_PROMO_GOODS_ID} AS cooperation_goods_id,
+                   COALESCE(cg.short_name, cg.goods_title, cs.short_name, cs.style_name) AS name,
+                   COALESCE(cg.is_suit, false) AS is_suit,
+                   COUNT(*) AS cooperations,
+                   COALESCE(SUM(p.quote_amount),0) AS quote_amount,
+                   COALESCE(SUM(p.cost_snapshot),0) AS sample_cost,
+                   COALESCE(SUM(p.return_shipping_fee),0) AS return_freight,
+                   COALESCE(SUM(p.total_promo_cost),0) AS total_cost
+            FROM promotion p
+            {PROMO_SALES_JOIN}
+            LEFT JOIN goods_main cg ON cg.id={_PROMO_GOODS_ID} AND cg.tenant_id=p.tenant_id
+            JOIN style cs ON cs.id=p.style_id AND cs.tenant_id=p.tenant_id
+            WHERE p.tenant_id=:tenant_id AND p.is_active=true AND p.publish_status='已发布'
+              AND p.cooperation_date BETWEEN :date_from AND :date_to
+              AND {PROMO_SALES_ID} = ANY(CAST(:goods_ids AS uuid[]))
+            GROUP BY {PROMO_SALES_ID}, {PROMO_SALES_CHANNEL}, {_PROMO_GOODS_ID},
+                     COALESCE(cg.short_name, cg.goods_title, cs.short_name, cs.style_name), cg.is_suit
+            ORDER BY name
+        """),
+            {
+                "tenant_id": tenant_id,
+                "date_from": date_from,
+                "date_to": date_to,
+                "goods_ids": list(goods_ids),
+            },
+        )
+        return as_mappings(rows.mappings().all())
+
     async def daily_trend_by_goods(
         self,
         *,
@@ -928,8 +981,8 @@ class ProductionRepository:
         g_sel_ads = "" if single else "mapped_a.goods_main_id AS goods_id,"
         g_grp_ads = "" if single else ", mapped_a.goods_main_id"
 
-        g_sel_promo = "" if single else "promo_goods.goods_main_id AS goods_id,"
-        g_grp_promo = "" if single else ", promo_goods.goods_main_id"
+        g_sel_promo = "" if single else f"{PROMO_SALES_ID} AS goods_id,"
+        g_grp_promo = "" if single else f", {PROMO_SALES_ID}, {PROMO_SALES_CHANNEL}"
 
         g_sel_brush = "" if single else "brush_goods.goods_main_id AS goods_id,"
         g_grp_brush = "" if single else ", brush_goods.goods_main_id"
@@ -946,6 +999,7 @@ class ProductionRepository:
         ch_sel_ads = "mapped_a.channel AS channel," if by_channel else ""
         ch_grp_ads = ", mapped_a.channel" if by_channel else ""
         ch_sel_default = "CAST('普通' AS varchar(16)) AS channel," if by_channel else ""
+        ch_sel_promo = f"{PROMO_SALES_CHANNEL} AS channel," if by_channel else ""
         ch_col = "channel," if by_channel else ""
         ch_grp = ", channel" if by_channel else ""
         order_by = ("" if single else "goods_id, ") + ("channel, " if by_channel else "") + "d"
@@ -1032,27 +1086,19 @@ class ProductionRepository:
               GROUP BY {ad_bucket}{g_grp_ads}{ch_grp_ads}
             ),
             promos AS (
-              SELECT {g_sel_promo} {ch_sel_default} {promo_bucket} AS d,
+              SELECT {g_sel_promo} {ch_sel_promo} {promo_bucket} AS d,
                      -- 站外推广成本口径，与投产报表一致（PRD V1.4 §9）
                      COALESCE(SUM(p.total_promo_cost), 0) AS promo_cost
               FROM promotion p
               -- 先看推广记录自己的商品归属，为空才回落到主商品推定。
               -- 与 aggregate_by_goods 同口径。
-              CROSS JOIN LATERAL (
-                SELECT COALESCE(p.goods_main_id, (
-                  SELECT gi.goods_main_id FROM goods_style_item gi
-                  JOIN goods_main gg ON gg.id = gi.goods_main_id
-                  WHERE gi.style_id = p.style_id AND gi.is_active = true
-                  ORDER BY gg.is_suit, gg.goods_code
-                  LIMIT 1
-                )) AS goods_main_id
-              ) promo_goods
+              {PROMO_SALES_JOIN}
               WHERE p.tenant_id = :tenant_id
                 AND p.is_active = true
                 AND p.publish_status = '已发布'
                 AND p.cooperation_date BETWEEN :date_from AND :date_to
-                AND promo_goods.goods_main_id IS NOT NULL
-                {"AND promo_goods.goods_main_id = :goods_id" if single else ""}
+                AND {PROMO_SALES_ID} IS NOT NULL
+                {f"AND {PROMO_SALES_ID} = :goods_id" if single else ""}
               GROUP BY {promo_bucket}{g_grp_promo}
             ),
             aggregated AS (
@@ -1241,6 +1287,7 @@ class DrillFilters:
     goods_id: UUID | None
     seasons: Sequence[str] | None
     publish_status: str | None
+    sales_scope: bool = False
 
 
 class DrillRepository:
@@ -1272,7 +1319,8 @@ class DrillRepository:
             **season_params,
         }
         if f.goods_id is not None:
-            clauses.append(f"AND {_PROMO_GOODS_ID} = CAST(:goods_id AS uuid)")
+            target = PROMO_SALES_ID if f.sales_scope else _PROMO_GOODS_ID
+            clauses.append(f"AND {target} = CAST(:goods_id AS uuid)")
             params["goods_id"] = f.goods_id
         if f.publish_status is not None:
             clauses.append("AND p.publish_status = CAST(:publish_status AS text)")
@@ -1281,7 +1329,7 @@ class DrillRepository:
 
     _FROM = f"""
         FROM promotion p
-        {_PROMO_GOODS_LATERAL}
+        {PROMO_SALES_JOIN}
         LEFT JOIN goods_main g
           ON g.id = {_PROMO_GOODS_ID} AND g.tenant_id = p.tenant_id
         """
@@ -1349,14 +1397,14 @@ class BiNotesRepository:
               p.like_count AS like_count, p.total_promo_cost AS promo_cost,
               b.nickname AS blogger_nickname, p.platform AS platform
             FROM promotion p
-            {_PROMO_GOODS_LATERAL}
+            {PROMO_SALES_JOIN}
             JOIN blogger b ON b.id = p.blogger_id
             WHERE p.tenant_id = CAST(:tenant_id AS uuid) AND p.is_active = true
               AND p.cooperation_date BETWEEN CAST(:date_from AS date) AND CAST(:date_to AS date)
               AND p.publish_status = '已发布'
               AND p.metrics_recorded_at IS NOT NULL
               AND p.actual_publish_date IS NOT NULL
-              AND {_PROMO_GOODS_ID} = CAST(:goods_id AS uuid)
+              AND {PROMO_SALES_ID} = CAST(:goods_id AS uuid)
             ORDER BY p.actual_publish_date DESC, p.id DESC
             LIMIT CAST(:limit AS int)
             """

@@ -23,7 +23,7 @@ from app.modules.promotion.display_name import PROMOTION_DISPLAY_SHORT_NAME_SQL
 
 # 详情与列表共用的 JOIN + 投影，避免两处口径漂移
 _SELECT_COLUMNS = """
-    n.id, n.blogger_id, n.style_id, n.goods_main_id, n.selection_pending, n.pr_id, n.promotion_id,
+    n.id, n.blogger_id, n.style_id, n.goods_main_id, n.sales_platform_product_id, n.selection_pending, n.pr_id, n.promotion_id,
     n.cooperation_mode, n.platform, n.scheduled_publish_date, n.quote_amount,
     n.remark, n.status, n.submitted_at, n.reviewed_by, n.reviewed_at,
     n.review_opinion, n.created_at, n.updated_at,

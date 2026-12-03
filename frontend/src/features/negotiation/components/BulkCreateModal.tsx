@@ -4,14 +4,14 @@ import dayjs from "dayjs";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BloggerSelect } from "@/components/RemoteSelect/BloggerSelect";
 import { useDebouncedValue } from "@/components/RemoteSelect/useDebouncedValue";
-import { listGoodsForStyle, listStyles } from "@/features/product/api";
+import { getCooperationGoods, getGoodsSalesLinks, listCooperationGoods } from "@/features/product/api";
+import { defaultSalesLink, goodsCooperationLabel } from "@/features/product/cooperationGoods";
 import { useReadOnlySupport } from "@/stores/supportStore";
 import { extractErrorMessage } from "@/services/apiClient";
 import { AccountSelection } from "./AccountSelection";
 import { NegotiationFormModal, type NegotiationFormTarget } from "./NegotiationFormModal";
 import { useNegotiationFeedback } from "./useNegotiationFeedback";
-import { negotiationGoodsMembers } from "../api";
-import { negotiationPayload, type NegotiationFormValues } from "../negotiationForm";
+import { cooperationGoodsFields, negotiationPayload, type NegotiationFormValues } from "../negotiationForm";
 import { BULK_LIMIT, bulkCreate, lookupBulkCreates } from "../bulkApi";
 import { draftValues, localResult, mergeCreateResults, resultLabel, type CreateDraftRow } from "../bulkHelpers";
 import type { Negotiation } from "../types";
@@ -36,7 +36,7 @@ export function BulkCreateModal({open, onClose, onEdit}: Props) {
   const [editor, setEditor] = useState<{key: string; target: NegotiationFormTarget} | null>(null);
   const receivePermissions = useCallback((write: boolean, ready: boolean) => setCanWriteAmount(write && ready), []);
   const changedAccounts = useCallback(() => setReference(null), []);
-  const options = useQuery({queryKey: ["styles", "bulk-picker", keyword], queryFn: () => listStyles({page: 1, page_size: 50, keyword: keyword || undefined}), enabled: open && pickerOpen});
+  const options = useQuery({queryKey: ["goods", "cooperation-bulk-picker", keyword], queryFn: () => listCooperationGoods({page: 1, page_size: 50, keyword: keyword || undefined}), enabled: open && pickerOpen});
   const pending = rows.some(row => row.uncertain || row.result?.status !== "success");
   useEffect(() => {
     if (!pending) return;
@@ -62,22 +62,24 @@ export function BulkCreateModal({open, onClose, onEdit}: Props) {
     let values: NegotiationFormValues;
     try { values = await form.validateFields(); } catch { return; }
     values = {...form.getFieldsValue(true), ...values};
-    if (rows.length + styles.length > BULK_LIMIT) {message.warning("一次最多50行，请减少所选款式"); return;}
+    if (rows.length + styles.length > BULK_LIMIT) {message.warning("一次最多50行，请减少所选合作商品"); return;}
     setBusy(true);
     const added = await Promise.all(styles.map(async style => {
-      const payload = negotiationPayload({...values, style_id: style.value}, []);
+      const payload = negotiationPayload({...values, style_id: null, goods_main_id: style.value}, []);
       delete payload.quote_amount;
       const row: CreateDraftRow = {key: crypto.randomUUID(), title: style.label, bloggerLabel, payload, members: []};
       try {
-        const goods = await qc.fetchQuery({queryKey: ["goods", "by-style", style.value], queryFn: () => listGoodsForStyle(style.value)});
-        if (goods.length > 1) row.preparationError = "请编辑此行，选择单品或套装";
-        else {
-          const members = await negotiationGoodsMembers(style.value, goods[0]?.goods_main_id);
-          row.members = members.members;
-          row.payload.goods_main_id = members.goods_main_id;
-          row.payload.items = members.members.map(member => ({style_id: member.style_id, sku_id: null}));
-          if (goods[0]?.is_suit) row.title = `${goods[0].goods_short_name || goods[0].goods_title}（套装，一单）`;
-        }
+        const goods = await qc.fetchQuery({queryKey: ["goods", "cooperation-detail", style.value], queryFn: () => getCooperationGoods(style.value)});
+        const fields = cooperationGoodsFields(goods);
+        row.members = fields.members;
+        row.payload = negotiationPayload({...values, style_id: fields.style_id, goods_main_id: goods.id}, fields.members);
+        delete row.payload.quote_amount;
+        row.title = goodsCooperationLabel(goods);
+        if (!fields.style_id) row.preparationError = "该合作商品没有启用成员，请重新选择";
+        const links = await qc.fetchQuery({queryKey: ["goods", "sales-links", goods.id], queryFn: () => getGoodsSalesLinks(goods.id)});
+        const automatic = defaultSalesLink(links);
+        if (automatic) row.payload.sales_platform_product_id = automatic;
+        else if (links.length) row.preparationError = "请编辑此行，选择本份合作的销售归集链接";
       } catch (error) { row.preparationError = `商品读取失败，请编辑核对：${extractErrorMessage(error)}`; }
       return row;
     }));
@@ -142,10 +144,10 @@ export function BulkCreateModal({open, onClose, onEdit}: Props) {
         </Space>
         <Typography.Paragraph type="secondary">默认值仅用于新增行。每行可单独修改账号、日期和金额；{reference == null ? "当前参考价未知" : `当前参考价 ¥${reference}`}，未手填金额按保存时的具体组合标价确定，明确免费请在该行填0。</Typography.Paragraph>
         <Space.Compact style={{width: "100%", marginBottom: 16}}>
-          <Select mode="multiple" labelInValue aria-label="多选款式" placeholder="搜索并多选款式" style={{flex: 1}} filterOption={false} showSearch value={styles}
+          <Select mode="multiple" labelInValue aria-label="多选合作商品" placeholder="搜索并多选单品或套装" style={{flex: 1}} filterOption={false} showSearch value={styles}
             onOpenChange={setPickerOpen} onSearch={setSearch} onChange={value => setStyles(value.slice(0, BULK_LIMIT))} loading={options.isFetching}
-            options={[...styles, ...(options.data?.items ?? []).filter(style => !styles.some(s => s.value === style.id)).map(style => ({value: style.id, label: `${style.style_code} ${style.style_name}`}))]}
-            notFoundContent={options.isError ? "款式读取失败，请重试" : "搜索款号或款名"} />
+            options={[...styles, ...(options.data?.items ?? []).filter(goods => goods.items.some(item => item.is_active) && !styles.some(s => s.value === goods.id)).map(goods => ({value: goods.id, label: goodsCooperationLabel(goods)}))]}
+            notFoundContent={options.isError ? "商品读取失败，请重试" : "搜索单品或套装款号、简称"} />
           <Button disabled={busy || readonly || !styles.length} onClick={() => void addRows()}>生成逐行草稿</Button>
         </Space.Compact>
         <Space wrap style={{marginBottom: 16}}>

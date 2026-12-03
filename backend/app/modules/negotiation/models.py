@@ -64,6 +64,10 @@ class Negotiation(TenantScopedModel):
         ForeignKey("style.id", ondelete="RESTRICT"),
         nullable=True,
     )
+    sales_platform_product_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("platform_product.id", ondelete="RESTRICT"), nullable=True
+    )
+    """本份合作唯一销售核算目标；与发货用的合作商品分开保存。"""
     goods_main_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True),
         ForeignKey("goods_main.id", ondelete="RESTRICT"),
@@ -158,6 +162,7 @@ class Negotiation(TenantScopedModel):
     """实际确认收货信息（= 定稿）的人：本人，或 PR 不在时的主管 / 管理员。"""
 
     __table_args__ = (
+        Index("idx_negotiation_sales_link", "tenant_id", "sales_platform_product_id"),
         ForeignKeyConstraint(
             ["tenant_id", "creation_pr_id"],
             ["user.tenant_id", "user.id"],

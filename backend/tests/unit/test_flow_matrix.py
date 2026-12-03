@@ -1172,7 +1172,14 @@ def test_real_writable_fields() -> None:
     receiver = {"receiver_name", "receiver_phone", "receiver_address"}
     cooperation = {"platform", "scheduled_publish_date", "remark", "content_category"}
     # PR-5 入矩阵：归属商品、合作信息、合作模式、服务费、停用（is_active 归动作 deactivate）
-    pr5 = {"goods_main_id", *cooperation, "cooperation_mode", "quote_amount", "is_active"}
+    pr5 = {
+        "goods_main_id",
+        "sales_platform_product_id",
+        *cooperation,
+        "cooperation_mode",
+        "quote_amount",
+        "is_active",
+    }
     # PR-6 入矩阵：like_count 归 7 天数据（metrics）
     other = {"note_title", "source_extra"}
     freight = {"return_shipping_fee", "return_shipping_payer"}
@@ -1210,6 +1217,7 @@ def test_real_writable_fields() -> None:
         writable_fields(pm, P_DOCS["待财务付款·模式空"]).allowed
         == {
             "goods_main_id",
+            "sales_platform_product_id",
             "cooperation_mode",
         }
         | other

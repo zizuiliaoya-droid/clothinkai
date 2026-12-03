@@ -241,7 +241,7 @@ export function NegotiationPage() {
       render: (_, row) => (
         <GoodsImages
           images={negotiationImages(row)}
-          displayName={row.display_short_name ?? row.style_name ?? "谈款商品"}
+          displayName={row.cooperation_label ?? row.display_short_name ?? row.style_name ?? "谈款商品"}
           size={64}
         />
       ),

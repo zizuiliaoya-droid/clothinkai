@@ -27,6 +27,7 @@ export function ProductionGoodsCell({ row }: { row: ProductionRow }) {
   return (
     <>
       <div>
+        {row.shared_sales && <Tag color="cyan">共享链接核算</Tag>}
         {row.is_suit && (
           <Tag color="purple" style={{ marginInlineEnd: 4 }}>
             套装

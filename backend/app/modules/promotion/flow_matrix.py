@@ -634,6 +634,7 @@ PROMOTION_MATRIX = Matrix(
         "receiver_address": "receiver",
         "sku_id": "goods_items",
         "goods_main_id": "goods",
+        "sales_platform_product_id": "goods",
         "platform": "cooperation",
         "content_category": "cooperation",
         "scheduled_publish_date": "cooperation",

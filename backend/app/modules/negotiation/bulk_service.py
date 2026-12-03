@@ -45,6 +45,8 @@ def creation_request_hash(payload: NegotiationCreate, group_id: UUID) -> str:
     # 078 新增标记；普通单保持旧摘要，升级前保存的行键仍可安全重试。
     if not payload.selection_pending:
         normalized.pop("selection_pending")
+    if payload.sales_platform_product_id is None:
+        normalized.pop("sales_platform_product_id")
     normalized["account_ids"] = sorted(
         str(value) for value in set(payload.account_ids or [payload.blogger_id])
     )

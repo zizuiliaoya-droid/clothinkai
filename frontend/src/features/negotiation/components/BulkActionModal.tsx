@@ -118,7 +118,7 @@ export function BulkActionModal({target, onClose}: {target: BulkActionTarget | n
       const locked = busy || readonly || !!blocked || item.uncertain || item.result?.status === "success";
       const proxy = action === "confirm-receiver" ? receiverProxyNotice(item.row, userId) : null;
       const selfNotice = item.result?.negotiation ? selfReviewNotice(item.result.negotiation) : null;
-      return <Card key={item.row.id} size="small" title={`${item.row.blogger_nickname || "博主"} · ${item.row.display_short_name || item.row.style_name || (item.row.selection_pending ? "博主未选款" : "待补款")}`}>
+      return <Card key={item.row.id} size="small" title={`${item.row.blogger_nickname || "博主"} · ${item.row.cooperation_label || item.row.display_short_name || item.row.style_name || (item.row.selection_pending ? "博主未选款" : "待补款")}`}>
         <NegotiationSummary row={item.row} />
         {blocked && <Alert type="warning" message={`未执行：${blocked}`} style={{marginTop: 8}} />}
         {(action === "review" || action === "final-review") && <Space direction="vertical" style={{width: "100%", marginTop: 12}}>

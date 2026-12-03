@@ -67,6 +67,7 @@ class DrillService:
         page_size: int,
         field_ctx: FieldPermissionContext,
         perms: EffectivePermissions,
+        sales_scope: bool = False,
     ) -> DrillPromotionPage:
         """``pr_scope`` / ``field_ctx`` 不给默认值：漏传直接报错，不悄悄放成「全部可见」。"""
         validate_drill_range(date_from, date_to)
@@ -79,6 +80,7 @@ class DrillService:
             goods_id=goods_id,
             seasons=list(seasons) if seasons else None,
             publish_status=publish_status,
+            sales_scope=sales_scope,
         )
         total = await self._repo.count(filters)
         rows = await self._repo.page(filters, limit=page_size, offset=(page - 1) * page_size)

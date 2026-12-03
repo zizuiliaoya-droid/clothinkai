@@ -216,6 +216,17 @@ export type ProductionChannel = "普通" | "直播";
 
 /** 单品投产一行（7e R3，设计 2.3）：同商品同渠道的多条链接合成一行，行键 = 商品 id + 渠道。 */
 export interface ProductionRow {
+  shared_sales?: boolean;
+  cooperation_breakdown?: {
+    cooperation_goods_id: string | null;
+    name: string;
+    is_suit: boolean;
+    cooperations: number;
+    quote_amount: string;
+    sample_cost: string;
+    return_freight: string;
+    total_cost: string;
+  }[];
   goods_id: string;
   goods_code: string;
   goods_title: string;

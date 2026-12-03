@@ -73,6 +73,8 @@ export interface Negotiation {
   style_code: string | null;
   style_name: string | null;
   goods_main_id: string | null;
+  sales_platform_product_id?: string | null;
+  cooperation_label?: string | null;
   goods_code: string | null;
   goods_title: string | null;
   goods_is_suit: boolean;
@@ -158,6 +160,7 @@ export interface NegotiationCreate {
   style_id?: string | null;
   /** 不传由后端按款式推定主商品并写回。 */
   goods_main_id?: string | null;
+  sales_platform_product_id?: string | null;
   cooperation_mode: CooperationMode;
   platform?: string;
   scheduled_publish_date?: string | null;
@@ -174,6 +177,7 @@ export interface NegotiationUpdate {
   blogger_id?: string;
   style_id?: string | null;
   goods_main_id?: string | null;
+  sales_platform_product_id?: string | null;
   cooperation_mode?: CooperationMode;
   platform?: string;
   scheduled_publish_date?: string | null;

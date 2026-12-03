@@ -64,6 +64,19 @@ async def lookup_platform_product(
     return PlatformProductResponse.model_validate(pp)
 
 
+@router.post(
+    "/associate",
+    response_model=PlatformProductResponse,
+    dependencies=[require_permission(SCOPE, "write")],
+)
+async def associate_platform_product(
+    payload: PlatformProductCreate,
+    session: SessionDep,
+    user: CurrentActiveUser,
+) -> PlatformProductResponse:
+    return await _svc(session).associate(payload, user.id)
+
+
 @router.get(
     "/",
     response_model=PlatformProductListResponse,

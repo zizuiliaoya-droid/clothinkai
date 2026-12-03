@@ -52,6 +52,7 @@ from app.core.db import TenantScopedModel
 # 不显式 import 的话 flush PromotionItem 时 NoReferencedTableError（台账）
 from app.modules.auth import models as _auth_models  # noqa: F401
 from app.modules.product import models as _product_models  # noqa: F401
+from app.modules.product import platform_product_models as _platform_models  # noqa: F401
 
 # ---------------------------------------------------------------------------
 # Promotion（推广合作）
@@ -88,6 +89,10 @@ class Promotion(TenantScopedModel):
     # 这次推广是为哪个商品做的。款式既单卖又进套装时，只有 PR 知道推的是哪个，
     # 所以落库而不是在报表里按货号字典序猜（那样新建商品会让历史归属突然跳走）。
     # 可空：历史数据与「款式还没归到商品」的异常情况下，报表回落到兜底规则。
+    sales_platform_product_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("platform_product.id", ondelete="RESTRICT"), nullable=True
+    )
+    """本份合作唯一销售核算目标；与发货用的合作商品分开保存。"""
     goods_main_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True),
         ForeignKey("goods_main.id", ondelete="RESTRICT"),
@@ -317,6 +322,7 @@ class Promotion(TenantScopedModel):
     is_active: Mapped[bool] = mapped_column(nullable=False, server_default=text("true"))
 
     __table_args__ = (
+        Index("idx_promotion_sales_link", "tenant_id", "sales_platform_product_id"),
         # 业务键唯一（部分索引：仅 active 行参与唯一性）
         Index(
             "uq_promotion_internal_code",

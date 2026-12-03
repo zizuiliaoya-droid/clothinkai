@@ -42,6 +42,7 @@ from app.modules.importer.access import SCOPE_PROMOTION_CREATE
 from app.modules.importer.access import can_write as can_import_write
 from app.modules.metric_config.service import PlatformMetricSettingService
 from app.modules.product.models import Sku
+from app.modules.product.sales_links import resolve_sales_link
 from app.modules.promotion.domain import (
     build_promotion_audit_changes,
     compute_promotion_changes,
@@ -178,8 +179,8 @@ class PromotionService(
                     },
                 )
 
-        # 商品归属：传了就校验商品确实包含该款式；没传就推定主商品（非套装优先），
-        # 与报表兜底同序，保证旧客户端与 Excel 导入的行为不变。
+        # 商品归属：明确选择按所选组合处理，明确 null 保持单款无商品归属。
+        # 只有旧客户端未传字段时才推定单品，不能因为款式加入套装而改变合作。
         goods_main_id = payload.goods_main_id
         if goods_main_id is not None:
             if not await self._repo.goods_contains_style(
@@ -192,8 +193,16 @@ class PromotionService(
                         "style_id": str(payload.style_id),
                     },
                 )
-        else:
+        elif "goods_main_id" not in payload.model_fields_set:
             goods_main_id = await self._repo.resolve_owner_goods_id(payload.style_id)
+
+        sales_platform_product_id = await resolve_sales_link(
+            self._session,
+            goods_main_id=goods_main_id,
+            selected_id=payload.sales_platform_product_id,
+            explicit="sales_platform_product_id" in payload.model_fields_set,
+            preserve_existing=reviewed_negotiation_copy,
+        )
 
         # 商品明细（传了才校验）：款式集合按上面定下的归属商品算；promotion.sku_id 取主款式那一行
         item_rows: list[tuple[UUID, UUID]] | None = None
@@ -293,6 +302,7 @@ class PromotionService(
             sku_id=sku_id,
             goods_main_id=goods_main_id,
             blogger_id=payload.blogger_id,
+            sales_platform_product_id=sales_platform_product_id,
             pr_id=user.id,
             internal_code=internal_code,
             style_code_snapshot=style.style_code,
@@ -526,6 +536,21 @@ class PromotionService(
                     "style_id": str(promotion.style_id),
                 },
             )
+
+        goods_changed = (
+            "goods_main_id" in payload.model_fields_set
+            and payload.goods_main_id != promotion.goods_main_id
+        )
+        if goods_changed or "sales_platform_product_id" in payload.model_fields_set:
+            selected_sales_id = await resolve_sales_link(
+                self._session,
+                goods_main_id=payload.goods_main_id if goods_changed else promotion.goods_main_id,
+                selected_id=payload.sales_platform_product_id,
+                explicit="sales_platform_product_id" in payload.model_fields_set,
+                preserve_existing=not goods_changed
+                and payload.sales_platform_product_id == promotion.sales_platform_product_id,
+            )
+            payload = payload.model_copy(update={"sales_platform_product_id": selected_sales_id})
 
         changes = compute_promotion_changes(promotion, payload)
         # 合作模式在上面已经补到实例上，compute 拿补后的值比，看不出变化；按前值补进 changes，

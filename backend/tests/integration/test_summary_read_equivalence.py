@@ -299,6 +299,7 @@ async def _seed(
         await promo(
             style_b1,
             pr=pr2,
+            goods_main_id=goods_b.id,  # 079：套装合作必须明确保存身份，不能按当前成员猜历史空值。
             cooperation_date=day,
             publish_status="已发布",
             platform="抖音",
@@ -635,6 +636,8 @@ async def _seed_channels(
 # 投产行的冻结键集合：R3 起一行 = （商品, 渠道），多了 channel 与 link_count，
 # 以及 S2 的支付件数 / 站内加购 / 站内加购成本 / 站外加购 / 退货前投产比、S3 的近 7 天三列
 _PRODUCTION_ROW_KEYS = {
+    "shared_sales",
+    "cooperation_breakdown",
     "goods_id",
     "goods_code",
     "goods_title",
@@ -1481,9 +1484,10 @@ async def _seed_wp_amounts(
         return_shipping_fee=Decimal("30.00"),
         quote_amount=Decimal("100.00"),
     )
-    # ⑤ 已取消（推定归属 goods_b，秋冬）
+    # ⑤ 已取消（明确选择 goods_b 套装，秋冬；历史空值不再猜到套装）
     await promo(
         seeded["style_b1"],
+        goods_main_id=seeded["goods_b"].id,
         cooperation_date=D3,
         publish_status="已取消",
         quote_amount=Decimal("80.00"),

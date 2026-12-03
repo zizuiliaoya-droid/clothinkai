@@ -82,7 +82,7 @@ export function WorkProgressGoodsCards({ data, loading, error, season, onDrill, 
   // 没归属商品的单只在「查看全部」里，所以只要有它也给入口
   const hasAny = items.length > 0 || data?.unassigned != null;
   return (
-    <section aria-label="单品汇总" style={{ marginBottom: 24 }}>
+    <section aria-label="合作商品汇总" style={{ marginBottom: 24 }}>
       <div
         style={{
           display: "flex",
@@ -93,7 +93,7 @@ export function WorkProgressGoodsCards({ data, loading, error, season, onDrill, 
         }}
       >
         <Typography.Title level={5} style={{ margin: 0 }}>
-          单品汇总
+          合作商品汇总
           {data ? (
             <span style={{ marginLeft: 8, fontSize: 13, fontWeight: 400, color: MUTED }}>
               共 {data.total} 个商品
@@ -107,7 +107,7 @@ export function WorkProgressGoodsCards({ data, loading, error, season, onDrill, 
           type="error"
           showIcon
           style={{ marginBottom: 12 }}
-          message={extractErrorMessage(error, "单品汇总加载失败")}
+          message={extractErrorMessage(error, "合作商品汇总加载失败")}
         />
       ) : null}
       <Spin spinning={loading}>

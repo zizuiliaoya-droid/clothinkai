@@ -71,7 +71,14 @@ def test_snapshot_covers_page_columns() -> None:
 
 def test_every_metric_column_listed() -> None:
     """ProductionRow 的字段除了内部用的 id / 图片 / is_suit / extra，都要进列定义（防漏列）。"""
-    internal = {"goods_id", "main_image_url", "is_suit", "extra"}
+    internal = {
+        "goods_id",
+        "main_image_url",
+        "is_suit",
+        "extra",
+        "shared_sales",
+        "cooperation_breakdown",
+    }
     assert set(ProductionRow.model_fields) - internal == {c.key for c in PRODUCTION_COLUMNS}
 
 

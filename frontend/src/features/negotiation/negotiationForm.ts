@@ -12,6 +12,7 @@ import {
 } from "@/features/flow/missingToFields";
 import { itemFieldName, type ItemValues } from "@/features/promotion/components/goodsItemsForm";
 import type { GoodsMember } from "@/features/promotion/types";
+import type { Goods } from "@/features/product/api";
 import type {
   CooperationMode,
   Negotiation,
@@ -25,6 +26,7 @@ export interface NegotiationFormValues {
   blogger_id?: string | null;
   style_id?: string | null;
   goods_main_id?: string | null;
+  sales_platform_product_id?: string | null;
   cooperation_mode?: CooperationMode | null;
   platform?: string | null;
   scheduled_publish_date?: Dayjs | null;
@@ -71,6 +73,7 @@ export function negotiationFormInitial(
     | "blogger_id"
     | "style_id"
     | "goods_main_id"
+    | "sales_platform_product_id"
     | "cooperation_mode"
     | "platform"
     | "scheduled_publish_date"
@@ -89,6 +92,7 @@ export function negotiationFormInitial(
     blogger_id: row.blogger_id,
     style_id: row.style_id,
     goods_main_id: row.goods_main_id,
+    sales_platform_product_id: row.sales_platform_product_id,
     cooperation_mode: row.cooperation_mode,
     platform: row.platform,
     scheduled_publish_date: row.scheduled_publish_date ? dayjs(row.scheduled_publish_date) : null,
@@ -108,7 +112,7 @@ export function negotiationItemsPayload(
 
 /**
  * 新建 / 编辑共用的请求体（NegotiationUpdate 是它的子集）。
- * 没选商品就不传 goods_main_id（后端按款式推定并写回）；还不知道成员（没调到 goods-members）就不传 items（后端按成员建空行）。
+ * 合作商品按本次明确选择提交；编辑无商品归属的旧单保持 null，不再按款式反推套装。
  */
 export function negotiationPayload(
   values: NegotiationFormValues,
@@ -129,12 +133,23 @@ export function negotiationPayload(
   if (values.account_ids?.length) payload.account_ids = values.account_ids;
   if (!payload.style_id) {
     payload.goods_main_id = null;
+    payload.sales_platform_product_id = null;
     payload.items = [];
   } else {
-    if (values.goods_main_id) payload.goods_main_id = values.goods_main_id;
+    payload.goods_main_id = values.goods_main_id ?? null;
+    if (values.sales_platform_product_id !== undefined) payload.sales_platform_product_id = values.sales_platform_product_id;
     if (members.length) payload.items = negotiationItemsPayload(members, values.items);
   }
   return payload;
+}
+
+/** 一个合作商品是一份合作；套装所有启用成员都进入本份明细。 */
+export function cooperationGoodsFields(goods: Goods): {style_id: string | null; goods_main_id: string; members: GoodsMember[]} {
+  const active = goods.items.filter(item => item.is_active);
+  return {style_id: active[0]?.style_id ?? null, goods_main_id: goods.id,
+    members: active.map(item => ({style_id: item.style_id,
+      display_short_name: item.style_short_name || item.style_name || item.style_code || "款式",
+      goods_title: item.style_name ?? ""}))};
 }
 
 function sameStyles(a: readonly GoodsMember[], b: readonly GoodsMember[]): boolean {
@@ -173,7 +188,7 @@ export function negotiationSubmitMissing(
 
 const FIELD_OF: Partial<Record<string, FormFieldName>> = {
   blogger_id: "blogger_id",
-  style_id: "style_id",
+  style_id: "goods_main_id",
   cooperation_mode: "cooperation_mode",
   platform: "platform",
   scheduled_publish_date: "scheduled_publish_date",

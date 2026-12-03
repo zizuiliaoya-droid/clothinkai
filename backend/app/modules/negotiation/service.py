@@ -97,6 +97,7 @@ from app.modules.negotiation.schemas import (
     OthersInProgressItem,
     ReceiverSuggestion,
 )
+from app.modules.product.sales_links import resolve_sales_link
 from app.modules.promotion.display_name import normalize_goods_short_name
 from app.modules.promotion.enums import CooperationMode, ShipStatus
 from app.modules.promotion.exceptions import InvalidReceiverPhoneError, InvalidSkuReferenceError
@@ -377,6 +378,24 @@ class NegotiationService:
         state = ui_for(actor, doc)
         ctx = actor.field_ctx
         data = dict(row)
+        if row.get("goods_is_suit") and views:
+            data["cooperation_label"] = (
+                "（"
+                + " & ".join(
+                    f"{item.style_code} {item.style_short_name or item.style_name}"
+                    for item in views
+                )
+                + "）"
+            )
+        else:
+            data["cooperation_label"] = (
+                " ".join(
+                    str(value)
+                    for value in (row.get("style_code"), row.get("display_short_name"))
+                    if value
+                )
+                or None
+            )
         data["account_snapshot"] = visible_snapshot(row.get("account_snapshot"), ctx)
         if not can_read_field("promotion", "quote_amount", ctx):
             data["quote_amount"] = None
@@ -598,6 +617,12 @@ class NegotiationService:
         await self._validate_refs(
             blogger_id=payload.blogger_id, style_id=payload.style_id, goods_main_id=goods_main_id
         )
+        sales_link_id = await resolve_sales_link(
+            self._session,
+            goods_main_id=goods_main_id,
+            selected_id=payload.sales_platform_product_id,
+            explicit="sales_platform_product_id" in payload.model_fields_set,
+        )
         rows = await self._item_rows(
             goods_main_id=goods_main_id, style_id=payload.style_id, items=payload.items
         )
@@ -621,6 +646,7 @@ class NegotiationService:
             selection_pending=payload.selection_pending,
             style_id=payload.style_id,
             goods_main_id=goods_main_id,
+            sales_platform_product_id=sales_link_id,
             pr_id=user.id,
             cooperation_mode=payload.cooperation_mode.value,
             platform=next(
@@ -726,6 +752,16 @@ class NegotiationService:
             negotiation.style_id,
             negotiation.goods_main_id,
         )
+        sales_link_id = negotiation.sales_platform_product_id
+        if goods_changed or "sales_platform_product_id" in fields:
+            sales_link_id = await resolve_sales_link(
+                self._session,
+                goods_main_id=goods_main_id,
+                selected_id=payload.sales_platform_product_id,
+                explicit="sales_platform_product_id" in fields,
+                preserve_existing=not goods_changed
+                and payload.sales_platform_product_id == negotiation.sales_platform_product_id,
+            )
         rows: builtins.list[tuple[UUID, UUID | None]] | None = None
         if payload.items is not None or goods_changed:
             rows = await self._item_rows(
@@ -786,6 +822,7 @@ class NegotiationService:
             "selection_pending": selection_pending,
             "style_id": style_id,
             "goods_main_id": goods_main_id,
+            "sales_platform_product_id": sales_link_id,
             "cooperation_mode": mode.value,
             "quote_amount": quote,
             "account_snapshot": snapshot,
@@ -1130,6 +1167,12 @@ class NegotiationService:
             style_id=payload.style_id,
             goods_main_id=goods_main_id,
         )
+        sales_link_id = await resolve_sales_link(
+            self._session,
+            goods_main_id=goods_main_id,
+            selected_id=payload.sales_platform_product_id,
+            explicit="sales_platform_product_id" in payload.model_fields_set,
+        )
         rows = await self._item_rows(
             goods_main_id=goods_main_id, style_id=payload.style_id, items=payload.items
         )
@@ -1141,6 +1184,7 @@ class NegotiationService:
             values={
                 "style_id": payload.style_id,
                 "goods_main_id": goods_main_id,
+                "sales_platform_product_id": sales_link_id,
                 "selection_pending": False,
             },
         )
@@ -1265,6 +1309,7 @@ class NegotiationService:
                 PromotionCreate(
                     style_id=negotiation.style_id,
                     goods_main_id=negotiation.goods_main_id,
+                    sales_platform_product_id=negotiation.sales_platform_product_id,
                     blogger_id=negotiation.blogger_id,
                     cooperation_mode=CooperationMode(negotiation.cooperation_mode),
                     platform=negotiation.platform,

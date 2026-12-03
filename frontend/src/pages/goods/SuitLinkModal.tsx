@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FormInstance } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
-  createPlatformLink,
+  associatePlatformLink,
   goodsDisplayName,
   listPlatformLinks,
   type Goods,
@@ -73,9 +73,9 @@ export function SuitLinkModal({ goods, onClose }: Props) {
   });
 
   const createMutation = useMutation({
-    mutationFn: (payload: PlatformLinkCreate) => createPlatformLink(payload),
+    mutationFn: (payload: PlatformLinkCreate) => associatePlatformLink(payload),
     onSuccess: () => {
-      message.success("链接已绑定，报表会把这条链接的销售算到这个套装上");
+      message.success("链接已关联；相同平台ID沿用同一条销售记录，合作商品保持独立");
       void qc.invalidateQueries({ queryKey: ["goods"] });
       void qc.invalidateQueries({ queryKey: ["platform-links"] });
       onClose();
@@ -110,8 +110,8 @@ export function SuitLinkModal({ goods, onClose }: Props) {
           <Typography.Paragraph>{PLATFORM_LINK_RISK_TEXT}。</Typography.Paragraph>
           {same && (
             <Typography.Paragraph type="warning">
-              这个套装已经有一条 {same.platform}
-              {same.channel}链接（{same.platform_id}）。业务上一个商品只会有一个千牛链接，确认还要再绑一条吗？
+              这个商品已经有一条 {same.platform}
+              {same.channel}链接（{same.platform_id}）。新增后若有多个核算目标，建合作时需要明确选择。
             </Typography.Paragraph>
           )}
         </>
@@ -153,7 +153,7 @@ export function SuitLinkModal({ goods, onClose }: Props) {
       destroyOnHidden
       width={640}
     >
-      <Alert type="warning" showIcon message={`${PLATFORM_LINK_RISK_TEXT}。`} style={{ marginBottom: 16 }} />
+      <Alert type="info" showIcon message="单品与套装可关联同一个平台ID。已有ID会复用原链接，保留原销售归属；新增关联不会改写旧合作，也不会重复计算销售。" style={{ marginBottom: 16 }} />
 
       <Typography.Text strong>已绑的链接</Typography.Text>
       <Table
@@ -209,7 +209,7 @@ export function SuitLinkModal({ goods, onClose }: Props) {
         <Form.Item
           name="style_id"
           label="关联款式"
-          tooltip="仓库按它发货；只能在这个套装的成员里选"
+          tooltip="仅作为链接资料的关联款式；实际发货按PR所选合作商品的成员"
           rules={[{ required: true, message: "请选关联款式" }]}
         >
           <Select

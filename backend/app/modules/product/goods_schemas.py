@@ -68,6 +68,7 @@ class GoodsStyleItemResponse(BaseModel):
     style_id: UUID
     style_code: str | None = None
     style_name: str | None = None
+    style_short_name: str | None = None
     single_goods_cost: Decimal | None = None
     sort_order: int = 0
     is_active: bool = True
@@ -127,6 +128,8 @@ class GoodsMainUpdate(BaseModel):
 
     items: list[GoodsStyleItemIn] | None = None
     """给了就整体替换成员列表（含成本与排序），不给则不动。
+
+    已被谈款、推广或平台链接引用时，成员款式集合不可改变；成本与排序仍可修改。
 
     ``goods_code`` 不可改：它是报表与链接归属的引用键，改了等于换了一个商品。
     """
