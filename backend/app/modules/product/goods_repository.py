@@ -19,6 +19,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.product.goods_models import GoodsMain, GoodsStyleItem
 
+# 商品资料导入的简称写在单品商品上；成员展示借用该简称，不改变成员或销售归属。
+_MEMBER_SINGLE_SHORT_NAME_SQL = """
+    SELECT NULLIF(BTRIM(single_goods.short_name), '')
+    FROM goods_style_item single_item
+    JOIN goods_main single_goods ON single_goods.id = single_item.goods_main_id
+    WHERE single_item.style_id = s.id AND single_item.tenant_id = s.tenant_id
+      AND single_goods.tenant_id = s.tenant_id AND single_item.is_active = true
+      AND single_goods.is_deleted = false AND single_goods.is_suit = false
+      AND NULLIF(BTRIM(single_goods.short_name), '') IS NOT NULL
+    ORDER BY single_goods.is_active DESC, single_goods.created_at, single_goods.id
+    LIMIT 1
+"""
+
 
 @dataclass(frozen=True)
 class GoodsListFilters:
@@ -117,14 +130,15 @@ class GoodsRepository:
             )
         if filters.keyword:
             clauses.append(
-                """(g.goods_code ILIKE :kw OR g.goods_title ILIKE :kw
+                f"""(g.goods_code ILIKE :kw OR g.goods_title ILIKE :kw
                     OR g.short_name ILIKE :kw
                     OR EXISTS (
                         SELECT 1 FROM goods_style_item gi
                         JOIN style s ON s.id = gi.style_id
                         WHERE gi.goods_main_id = g.id
                           AND (s.style_code ILIKE :kw OR s.style_name ILIKE :kw
-                               OR s.short_name ILIKE :kw)
+                               OR s.short_name ILIKE :kw
+                               OR ({_MEMBER_SINGLE_SHORT_NAME_SQL}) ILIKE :kw)
                     ))"""
             )
             params["kw"] = f"%{filters.keyword}%"
@@ -190,10 +204,12 @@ class GoodsRepository:
         rows = (
             await self._session.execute(
                 text(
-                    """
+                    f"""
                     SELECT gi.goods_main_id, gi.id, gi.style_id, gi.single_goods_cost,
                            gi.sort_order, gi.is_active,
-                           s.style_code, s.style_name, s.short_name AS style_short_name,
+                           s.style_code, s.style_name,
+                           COALESCE(({_MEMBER_SINGLE_SHORT_NAME_SQL}),
+                                    NULLIF(BTRIM(s.short_name), ''), s.style_name) AS style_short_name,
                            s.main_image_key, s.external_image_url
                     FROM goods_style_item gi
                     LEFT JOIN style s ON s.id = gi.style_id

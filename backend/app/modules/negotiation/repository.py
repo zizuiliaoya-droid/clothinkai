@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.auth.models import User
 from app.modules.negotiation.models import Negotiation, NegotiationItem
+from app.modules.product.goods_models import GoodsMain, GoodsStyleItem
 from app.modules.product.models import Sku, Style
 from app.modules.promotion.display_name import PROMOTION_DISPLAY_SHORT_NAME_SQL
 
@@ -232,6 +233,23 @@ class NegotiationRepository:
         """一次查出这些谈款的全部明细（列表一页一条查询），按 ``sort_order`` 排。"""
         if not negotiation_ids:
             return {}
+        single_short_name = (
+            select(func.nullif(func.btrim(GoodsMain.short_name), ""))
+            .join(GoodsStyleItem, GoodsStyleItem.goods_main_id == GoodsMain.id)
+            .where(
+                GoodsStyleItem.style_id == Style.id,
+                GoodsStyleItem.tenant_id == Style.tenant_id,
+                GoodsMain.tenant_id == Style.tenant_id,
+                GoodsStyleItem.is_active.is_(True),
+                GoodsMain.is_deleted.is_(False),
+                GoodsMain.is_suit.is_(False),
+                func.nullif(func.btrim(GoodsMain.short_name), "").is_not(None),
+            )
+            .order_by(GoodsMain.is_active.desc(), GoodsMain.created_at, GoodsMain.id)
+            .limit(1)
+            .correlate(Style)
+            .scalar_subquery()
+        )
         stmt = (
             select(
                 NegotiationItem.id,
@@ -243,7 +261,11 @@ class NegotiationRepository:
                 Sku.style_id,
                 Sku.is_deleted,
                 Style.style_name,
-                Style.short_name,
+                func.coalesce(
+                    single_short_name,
+                    func.nullif(func.btrim(Style.short_name), ""),
+                    Style.style_name,
+                ),
                 Style.main_image_key,
                 Style.style_code,
             )

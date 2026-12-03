@@ -1,5 +1,6 @@
 """合作组合决定发货与样品成本，销售链接共享不能改变历史合作。"""
 
+from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import uuid4
 
@@ -28,6 +29,62 @@ from app.modules.promotion.schemas import (
 from app.modules.promotion.service import PromotionService
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
+
+
+async def test_imported_single_short_name_labels_and_finds_suit_members(
+    session, tenant_a, flow_users, product_factory, blogger_factory
+):
+    """真实导入只写 goods.short_name：套装选项与谈款成员仍能显示/搜索简称。"""
+    a = await product_factory.style(
+        style_code="IMPORT-A", style_name="很长的商品导出标题", short_name=None
+    )
+    b = await product_factory.style(style_code="IMPORT-B", style_name="背心全称", short_name="背心")
+    service = GoodsService(session)
+    # 多个单品时优先启用者，再取最早建立的具名商品；不采用套装自己的简称。
+    for name, active, year in [
+        ("停用旧称", False, 2019),
+        ("小花", True, 2020),
+        ("后建别名", True, 2021),
+    ]:
+        single = await service.create(
+            GoodsMainCreate(
+                goods_title="单品", short_name=name, items=[GoodsStyleItemIn(style_id=a.id)]
+            ),
+            tenant_id=tenant_a.id,
+            user_id=flow_users.admin.id,
+        )
+        model = await session.get(GoodsMain, single.id)
+        model.is_active = active
+        model.created_at = datetime(year, 1, 1, tzinfo=UTC)
+    suite = await service.create(
+        GoodsMainCreate(
+            goods_title="两件套",
+            short_name="套装自己的名字",
+            items=[GoodsStyleItemIn(style_id=a.id), GoodsStyleItemIn(style_id=b.id)],
+        ),
+        tenant_id=tenant_a.id,
+        user_id=flow_users.admin.id,
+    )
+    assert [item.style_short_name for item in suite.items] == ["小花", "背心"]
+    rows, _ = await service.list_goods(
+        tenant_id=tenant_a.id, filters=GoodsListFilters(keyword="小花", is_suit=True)
+    )
+    assert [row.id for row in rows] == [suite.id]
+    assert [item.style_short_name for item in rows[0].items] == ["小花", "背心"]
+    negotiation = await NegotiationService(session).create(
+        NegotiationCreate(
+            blogger_id=(await blogger_factory.blogger()).id,
+            style_id=a.id,
+            goods_main_id=suite.id,
+            cooperation_mode="寄拍",
+        ),
+        flow_users.pr_manager,
+    )
+    assert [item.display_short_name for item in negotiation.items] == ["小花", "背心"]
+    assert negotiation.cooperation_label == "（IMPORT-A 小花 & IMPORT-B 背心）"
+    await session.refresh(a)
+    assert a.short_name is None  # 读取投影不向 Style 写回，发货成员也不改变。
+    assert [item.style_id for item in negotiation.items] == [a.id, b.id]
 
 
 async def test_manual_style_immediately_has_cooperation_goods(session, tenant_a, flow_users):
