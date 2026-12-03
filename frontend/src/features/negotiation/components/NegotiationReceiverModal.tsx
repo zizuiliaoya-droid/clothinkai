@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, Form, Modal, Space, Spin, message, theme } from "antd";
 import { CheckCircleFilled } from "@ant-design/icons";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { FlowAction } from "@/features/flow/FlowAction";
 import type { GateMissingItem } from "@/features/flow/keys";
@@ -24,17 +24,18 @@ import {
   receiverProxyNotice,
   type ReceiverPrefill,
 } from "../negotiationDialogs";
-import type { NegotiationReceiverConfirm, NegotiationReceiverUpdate } from "../types";
-import { ITEMS_OPTIONAL_HINT } from "../negotiationForm";
+import type { Negotiation, NegotiationReceiverConfirm, NegotiationReceiverUpdate, NegotiationSelection } from "../types";
 import type { NegotiationDialogTarget } from "./ManagerReviewModal";
 import { useNegotiationFeedback } from "./useNegotiationFeedback";
-import { CompleteSelection } from "./CompleteSelection";
+import {DeliverySelectionFields, deliveryMissing, initialDeliverySelection} from "./DeliverySelectionFields";
+import {BulkCreateModal} from "./BulkCreateModal";
 import { useReadOnlySupport } from "@/stores/supportStore";
 
 type Props = {
   /** 菜单「录收货信息」「确认收货并生成推广单」打开；null = 弹窗关着。 */
   target: NegotiationDialogTarget | null;
   onClose: () => void;
+  onEditNew?: (row: Negotiation) => void;
 };
 
 /** 缺项 key（★⁴）= 表单字段名。 */
@@ -45,11 +46,11 @@ const FIELD_MAP: Partial<Record<string, string>> = Object.fromEntries(RECEIVER_F
  * 预填取详情的 receiver_suggestion；谈款 PR 不在时主管 / 代理人 / 管理员代录代确认，顶部写明。
  * 两个按钮按详情的 ui 渲染；财务、运营拿不到这两个动作，打不开这个弹窗。
  */
-export function NegotiationReceiverModal({ target, onClose }: Props) {
+export function NegotiationReceiverModal({ target, onClose, onEditNew }: Props) {
   const { token } = theme.useToken();
-  const qc = useQueryClient();
   const readOnly = useReadOnlySupport();
-  const [selectionBusy, setSelectionBusy] = useState(false);
+  const [selection, setSelection] = useState<NegotiationSelection>();
+  const [additionalOpen, setAdditionalOpen] = useState(false);
   const navigate = useNavigate();
   const [form] = Form.useForm<ReceiverValues>();
   const { refresh, handleError } = useNegotiationFeedback();
@@ -77,6 +78,7 @@ export function NegotiationReceiverModal({ target, onClose }: Props) {
     if (!ready || !row) return;
     const p = receiverPrefill(row);
     setPrefill(p);
+    setSelection(initialDeliverySelection(row));
     form.setFieldsValue(p.values);
     // 详情只在打开时初始化一次
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -102,7 +104,7 @@ export function NegotiationReceiverModal({ target, onClose }: Props) {
     mutationFn: ({ id, patch }: { id: string; patch: NegotiationReceiverUpdate }) =>
       saveNegotiationReceiver(id, patch),
     onSuccess: () => {
-      message.success("收货信息已保存");
+      message.success("合作与发货资料已保存");
       refresh();
       onClose();
     },
@@ -132,7 +134,9 @@ export function NegotiationReceiverModal({ target, onClose }: Props) {
 
   function save() {
     if (!target || !prefill || busy) return;
-    const patch = receiverPatch(prefill.stored, form.getFieldsValue());
+    const patch: NegotiationReceiverUpdate = receiverPatch(prefill.stored, form.getFieldsValue());
+    if (selection?.style_id) patch.selection = selection;
+    else if (selection?.goods_main_id) {setRest("商品资料正在读取，请稍后再保存"); return;}
     if (Object.keys(patch).length === 0) {
       message.info("没有改动");
       return;
@@ -142,8 +146,10 @@ export function NegotiationReceiverModal({ target, onClose }: Props) {
 
   function confirm() {
     if (!target || !ready || busy) return;
-    if (row?.selection_pending || !row?.style_id) {setRest("请先确认本份选款，再生成推广单"); return;}
+    const missingSelection = deliveryMissing(selection);
+    if (missingSelection) {setRest(missingSelection); return;}
     const body = receiverConfirmBody(form.getFieldsValue());
+    body.selection = selection;
     // 先在前端查三项都填了（电话格式交给后端 ★⁴）
     const empty = RECEIVER_FIELDS.filter((f) => !body[f]);
     if (empty.length) {
@@ -161,11 +167,11 @@ export function NegotiationReceiverModal({ target, onClose }: Props) {
   }
 
   const proxy = row ? receiverProxyNotice(row, userId) : null;
-  const busy = selectionBusy || saveMutation.isPending || confirmMutation.isPending;
+  const busy = saveMutation.isPending || confirmMutation.isPending;
 
-  return (
+  return (<>
     <Modal
-      title="补齐选款和收货信息"
+      title="补齐合作与发货资料"
       open={!!target}
       onCancel={() => {if (!busy) onClose();}}
       destroyOnHidden
@@ -192,12 +198,10 @@ export function NegotiationReceiverModal({ target, onClose }: Props) {
     >
       {proxy && <Alert type="info" showIcon style={{ marginTop: 16 }} message={proxy} />}
       {prefill?.note && <Alert type="warning" showIcon style={{ marginTop: 12 }} message={prefill.note} />}
-      {ready && row?.selection_pending && <CompleteSelection key={row.id} row={row} disabled={busy || readOnly || ui?.actions?.receiver_save?.state !== "enabled"}
-        onBusyChange={setSelectionBusy} onSelected={saved => {qc.setQueryData(["negotiation", saved.id], saved); setRest(null); refresh();}} />}
-      {ready && row && (!row.items.length || row.items.some(item => !item.sku_id)) && (
-        <Alert type="warning" showIcon style={{ marginTop: 12 }} message={ITEMS_OPTIONAL_HINT}
-          description="可先确认收货信息生成推广单，再到推广管理补齐颜色尺码后推送发货。" />
-      )}
+      {ready && row && <DeliverySelectionFields key={row.id} row={row} value={selection} onChange={setSelection}
+        disabled={busy || readOnly || ui?.actions?.receiver_save?.state !== "enabled"} />}
+      {ready && row && onEditNew && !readOnly && <Button style={{marginTop: 12}} disabled={busy}
+        onClick={() => setAdditionalOpen(true)}>追加独立合作（另行定价审批）</Button>}
       {rest && <Alert type="error" showIcon style={{ marginTop: 12 }} message={rest} />}
       <Spin spinning={!ready}>
         <Form form={form} layout="vertical" style={{ marginTop: 16 }}>
@@ -205,5 +209,8 @@ export function NegotiationReceiverModal({ target, onClose }: Props) {
         </Form>
       </Spin>
     </Modal>
+    {row && onEditNew && <BulkCreateModal open={additionalOpen} initial={row} onClose={() => setAdditionalOpen(false)}
+      onEdit={draft => {setAdditionalOpen(false); onClose(); onEditNew?.(draft);}} />}
+    </>
   );
 }

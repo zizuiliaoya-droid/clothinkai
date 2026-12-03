@@ -28,6 +28,7 @@ from app.modules.product.platform_product_schemas import (
 from app.modules.product.platform_product_service import PlatformProductService
 from app.modules.product.sales_links import resolve_sales_link, sales_links_for_goods
 from app.modules.promotion.models import Promotion
+from app.modules.promotion.schemas import GoodsItemIn
 from app.modules.promotion.urge_calculator import get_today
 from app.modules.report.advanced_repository import (
     DrillFilters,
@@ -356,6 +357,7 @@ async def test_negotiation_to_promotion_keeps_bundle_and_sales_target(
         selected = await svc.get(draft.id, flow_users.pr)
         assert selected.goods_main_id == suit.id and selected.sales_platform_product_id == link.id
         assert {row.style_id for row in selected.items} == {a.id, b.id}
+        sku_a, sku_b = await product_factory.sku(a), await product_factory.sku(b)
         # 停用只阻止新单选择，不改变已审批合作的销售目标。
         (await session.get(PlatformProduct, link.id)).is_active = False
         await session.flush()
@@ -366,7 +368,17 @@ async def test_negotiation_to_promotion_keeps_bundle_and_sales_target(
         final = await svc.confirm_receiver(
             draft.id,
             NegotiationReceiverConfirm(
-                receiver_name="测试", receiver_phone="13800138000", receiver_address="杭州测试地址"
+                receiver_name="测试",
+                receiver_phone="13800138000",
+                receiver_address="杭州测试地址",
+                selection=NegotiationSelectionUpdate(
+                    style_id=a.id,
+                    goods_main_id=suit.id,
+                    items=[
+                        GoodsItemIn(style_id=a.id, sku_id=sku_a.id),
+                        GoodsItemIn(style_id=b.id, sku_id=sku_b.id),
+                    ],
+                ),
             ),
             flow_users.pr,
         )

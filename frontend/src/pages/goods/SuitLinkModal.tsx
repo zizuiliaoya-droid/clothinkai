@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Alert, Form, Input, Modal, Select, Table, Tag, Typography, message } from "antd";
+import { Alert, Button, Form, Input, Modal, Select, Table, Tag, Typography, message } from "antd";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FormInstance } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -7,6 +7,8 @@ import {
   associatePlatformLink,
   goodsDisplayName,
   listPlatformLinks,
+  getGoodsSalesLinks,
+  setGoodsDefaultSalesLink,
   type Goods,
   type PlatformLink,
   type PlatformLinkCreate,
@@ -72,6 +74,17 @@ export function SuitLinkModal({ goods, onClose }: Props) {
     queryFn: () => listPlatformLinks({ goods_main_id: goods!.id, page_size: 100 }),
   });
 
+  const salesLinks = useQuery({queryKey: ["goods", goods?.id, "sales-links"], enabled: !!goods,
+    queryFn: () => getGoodsSalesLinks(goods!.id)});
+  const defaultMutation = useMutation({
+    mutationFn: (id: string | null) => setGoodsDefaultSalesLink(goods!.id, id),
+    onSuccess: () => {
+      message.success("默认销售归集已保存，仅影响之后新建或重新选款的合作，历史归集不变");
+      void qc.invalidateQueries({queryKey: ["goods"]});
+    },
+    onError: error => message.error(extractErrorMessage(error)),
+  });
+
   const createMutation = useMutation({
     mutationFn: (payload: PlatformLinkCreate) => associatePlatformLink(payload),
     onSuccess: () => {
@@ -111,7 +124,7 @@ export function SuitLinkModal({ goods, onClose }: Props) {
           {same && (
             <Typography.Paragraph type="warning">
               这个商品已经有一条 {same.platform}
-              {same.channel}链接（{same.platform_id}）。新增后若有多个核算目标，建合作时需要明确选择。
+              {same.channel}链接（{same.platform_id}）。新增后若有多个核算目标，请在这里配置默认销售归集。
             </Typography.Paragraph>
           )}
         </>
@@ -138,6 +151,11 @@ export function SuitLinkModal({ goods, onClose }: Props) {
       render: (v: boolean) =>
         v ? <Tag color="green">启用</Tag> : <Tag color="red">停用</Tag>,
     },
+    {title: "新合作默认归集", key: "default", width: 160, render: (_, row) => {
+      const configured = salesLinks.data?.find(link => link.id === row.id)?.is_default;
+      return configured ? <><Tag color="blue">默认归集</Tag><Button type="link" size="small" disabled={defaultMutation.isPending} onClick={() => defaultMutation.mutate(null)}>取消默认</Button></>
+        : <Button type="link" size="small" disabled={!row.is_active || salesLinks.isLoading || salesLinks.isError || defaultMutation.isPending} onClick={() => defaultMutation.mutate(row.id)}>设为默认归集</Button>;
+    }},
   ];
 
   return (
@@ -156,6 +174,8 @@ export function SuitLinkModal({ goods, onClose }: Props) {
       <Alert type="info" showIcon message="单品与套装可关联同一个平台ID。已有ID会复用原链接，保留原销售归属；新增关联不会改写旧合作，也不会重复计算销售。" style={{ marginBottom: 16 }} />
 
       <Typography.Text strong>已绑的链接</Typography.Text>
+      <Typography.Paragraph type="secondary">只有一个销售目标时自动归集；多个目标请设定一个默认链接。PR 只需选择合作商品，不需要填写平台 ID。</Typography.Paragraph>
+      {salesLinks.isError && <Alert type="error" message="默认归集读取失败，请稍后重试" />}
       <Table
         rowKey="id"
         size="small"
@@ -164,7 +184,7 @@ export function SuitLinkModal({ goods, onClose }: Props) {
         columns={columns}
         dataSource={links?.items ?? []}
         // 窄屏（375）表格自身横向滚动，不把「千牛」「普通」挤成一字一行
-        scroll={{ x: 520 }}
+        scroll={{ x: 680 }}
         pagination={false}
         locale={{ emptyText: "还没有链接" }}
       />

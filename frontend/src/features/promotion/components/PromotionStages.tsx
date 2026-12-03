@@ -1,4 +1,5 @@
-import { Alert, Space, Tag } from "antd";
+import { Alert, Button, Space, Tag, Typography } from "antd";
+import { publicationProgressText } from "../publication";
 import { promotionStageStyle } from "@/features/flow/stageStyle";
 import { BADGE_LABELS, QUICK_FILTERS, quickCount, quickSelected, toggleQuickFilter } from "../promotionStages";
 import type { Promotion, PromotionBadge, PromotionListFilters, PromotionStageCounts } from "../types";
@@ -21,10 +22,12 @@ export function PromotionQuickFilters({ filters, counts, error, onChange }: {
   </div>;
 }
 
-export function PromotionStageCell({ row }: { row: Promotion }) {
+export function PromotionStageCell({ row, onRegister }: { row: Promotion; onRegister?: () => void }) {
   const stage = promotionStageStyle(row.stage);
   return <Space direction="vertical" size={4}>
     <Tag color={stage.color}>{stage.label}</Tag>
+    {row.fulfillment && <Typography.Text type={row.fulfillment.complete ? "secondary" : "warning"}>{publicationProgressText(row)}</Typography.Text>}
+    {row.fulfillment && !row.fulfillment.complete && onRegister && <Button type="link" size="small" onClick={onRegister}>补齐发布记录</Button>}
     <Space wrap size={[0, 4]}>{row.badges?.map((badge) => {
       const label = BADGE_LABELS[badge as PromotionBadge];
       return label ? <Tag key={badge} color={badge === "metrics_due" ? "blue" : badge === "missing_qr" ? "orange" : undefined}>

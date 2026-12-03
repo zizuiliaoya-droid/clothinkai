@@ -8,7 +8,9 @@ import { getNegotiation } from "../api";
 import { BULK_ACTION_LABEL, BULK_LIMIT, bulkAction, type BulkAction, type BulkActionPayload, type BulkResult } from "../bulkApi";
 import { actionBlock, localResult, needsResultCheck, resultLabel } from "../bulkHelpers";
 import { FINAL_RETURN_HINT, MANAGER_REJECT_HINT, RECEIVER_CONFIRM_TEXT, receiverConfirmBody, receiverPrefill, receiverProxyNotice, selfReviewNotice } from "../negotiationDialogs";
-import type { Negotiation } from "../types";
+import type { Negotiation, NegotiationSelection } from "../types";
+import {DeliverySelectionFields, deliveryMissing, initialDeliverySelection} from "./DeliverySelectionFields";
+import {BulkDeliveryPicker} from "./BulkDeliveryPicker";
 import { NegotiationSummary } from "./NegotiationSummary";
 import { useNegotiationFeedback } from "./useNegotiationFeedback";
 
@@ -18,6 +20,7 @@ interface ActionRow {
   decision: "approve" | "reject" | "return";
   opinion: string;
   receiver: ReceiverValues;
+  selection?: NegotiationSelection;
   note?: string | null;
   result?: BulkResult;
   uncertain?: boolean;
@@ -25,12 +28,13 @@ interface ActionRow {
 }
 function initialRow(row: Negotiation): ActionRow {
   const receiver = receiverPrefill(row);
-  return {row, decision: "approve", opinion: "", receiver: receiver.values, note: receiver.note};
+  return {row, decision: "approve", opinion: "", receiver: receiver.values, note: receiver.note, selection: initialDeliverySelection(row)};
 }
 function inputError(item: ActionRow, action: BulkAction): string | null {
   if ((action === "review" || action === "final-review") && item.decision !== "approve" && !item.opinion.trim()) return "驳回或退回必须填写意见";
   if (action === "confirm-receiver") {
-    if (item.row.selection_pending || !item.row.style_id) return "请先从补齐选款和收货信息入口完成本份选款";
+    const selectionError = deliveryMissing(item.selection);
+    if (selectionError) return selectionError;
     const body = receiverConfirmBody(item.receiver);
     const missing = RECEIVER_FIELDS.filter(key => !body[key]);
     if (missing.length) return `请填写：${missing.map(key => RECEIVER_LABEL[key]).join("、")}`;
@@ -40,7 +44,7 @@ function inputError(item: ActionRow, action: BulkAction): string | null {
 function payloadOf(item: ActionRow, action: BulkAction): BulkActionPayload {
   if (action === "review") return {action: item.decision === "reject" ? "reject" : "approve", review_opinion: item.opinion.trim() || null};
   if (action === "final-review") return {action: item.decision === "return" ? "return" : "approve", opinion: item.opinion.trim() || null};
-  if (action === "confirm-receiver") return receiverConfirmBody(item.receiver);
+  if (action === "confirm-receiver") return {...receiverConfirmBody(item.receiver), selection: item.selection};
   return {};
 }
 export function BulkActionModal({target, onClose}: {target: BulkActionTarget | null; onClose: () => void}) {
@@ -109,8 +113,14 @@ export function BulkActionModal({target, onClose}: {target: BulkActionTarget | n
     <Button disabled={busy} onClick={onClose}>关闭</Button>
     <Button type="primary" loading={busy} disabled={readonly || !items.length || success === items.length} onClick={confirm}>{items.some(item => item.uncertain) ? "核对并重试待处理项" : "执行本阶段未成功项"}</Button>
   </Space>}>
-    <Alert showIcon type="info" message="逐项按当前权限和阶段处理，不会自动执行下一阶段。成功项不再执行，未执行和失败项保留原因。" description={action === "review" ? MANAGER_REJECT_HINT : action === "final-review" ? FINAL_RETURN_HINT : action === "confirm-receiver" ? "请逐项核对收货信息，确认后各自生成一张推广单。" : "缺少必填信息的谈款，请先从列表编辑补齐。"} />
+    <Alert showIcon type="info" message="逐项按当前权限和阶段处理，不会自动执行下一阶段。成功项不再执行，未执行和失败项保留原因。" description={action === "review" ? MANAGER_REJECT_HINT : action === "final-review" ? FINAL_RETURN_HINT : action === "confirm-receiver" ? "每份已审批合作各选一个单品或套装，补齐每件颜色尺码和收货信息后，一次生成多张推广单。新增份数需先追加谈款审批，原已批份数和金额不变。" : "缺少必填信息的谈款，请先从列表编辑补齐。"} />
     {notice && <Alert type="warning" showIcon message={notice} style={{marginTop: 12}} />}
+    {action === "confirm-receiver" && items.filter(item => item.row.selection_pending && !item.selection?.style_id && !item.blocked && !actionBlock(item.row, action)).length > 1 && <BulkDeliveryPicker
+      ids={items.filter(item => item.row.selection_pending && !item.selection?.style_id && !item.blocked && !actionBlock(item.row, action)).map(item => item.row.id)}
+      disabled={busy || readonly} onAssign={values => setItems(previous => previous.map(item => {
+        const selected = values.find(v => v.id === item.row.id);
+        return selected ? {...item, selection: selected.selection, result: undefined} : item;
+      }))} />}
     {(action === "review" || action === "final-review") && <Typography.Paragraph style={{marginTop: 12}}>本次核对 {items.length} 份独立合作，请逐份确认下方服务费；通过的每份合作将分别发文、结款。</Typography.Paragraph>}
     <Typography.Paragraph style={{marginTop: 12}}>共 {items.length} 项：成功 {success}，未执行 {items.filter(item => !item.uncertain && item.result?.status === "skipped").length}，失败 {items.filter(item => !item.uncertain && item.result?.status === "failed").length}，待核对 {items.filter(item => item.uncertain).length}。</Typography.Paragraph>
     <Space direction="vertical" style={{width: "100%"}}>{items.map(item => {
@@ -127,10 +137,14 @@ export function BulkActionModal({target, onClose}: {target: BulkActionTarget | n
           <Input.TextArea aria-label={`${item.row.id}审核意见`} value={item.opinion} disabled={locked} maxLength={2000} placeholder={item.decision === "approve" ? "审核意见（可选）" : "请填写驳回或退回意见"} onChange={e => update(item.row.id, {opinion: e.target.value})} />
         </Space>}
         {action === "confirm-receiver" && <Space direction="vertical" style={{width: "100%", marginTop: 12}}>
+          <DeliverySelectionFields row={item.row} value={item.selection} disabled={locked} onChange={selection => update(item.row.id, {selection})} />
           {proxy && <Typography.Text>{proxy}</Typography.Text>}{item.note && <Typography.Text type="warning">{item.note}</Typography.Text>}
           {RECEIVER_FIELDS.map(field => <label key={field} style={{display: "block"}}>{RECEIVER_LABEL[field]}
             <Input aria-label={`${item.row.id}${RECEIVER_LABEL[field]}`} value={item.receiver[field]} disabled={locked} maxLength={RECEIVER_MAX_LEN[field]} onChange={e => update(item.row.id, {receiver: {...item.receiver, [field]: e.target.value}})} />
           </label>)}
+          {items.some(other => other.row.id !== item.row.id && other.row.blogger_id === item.row.blogger_id) && <Button disabled={locked}
+            onClick={() => setItems(previous => previous.map(other => other.row.blogger_id === item.row.blogger_id && !other.uncertain && other.result?.status !== "success"
+              ? {...other, receiver: {...item.receiver}, note: "已复用本批同一博主的收货信息，请核对", result: undefined} : other))}>将此收货信息用于本批同博主合作</Button>}
         </Space>}
         <div style={{marginTop: 12}}><Tag color={item.uncertain ? "warning" : item.result?.status === "success" ? "success" : item.result?.status === "failed" ? "error" : "default"}>{resultLabel(item.result, item.uncertain)}</Tag></div>
         {item.result?.negotiation_id && <Typography.Text type="secondary">单据 ID：{item.result.negotiation_id}</Typography.Text>}

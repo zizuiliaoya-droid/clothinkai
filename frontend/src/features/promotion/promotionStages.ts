@@ -11,7 +11,7 @@ export const STAGE_FILTERS = PROMOTION_STAGES.map((stage) => ({ label: stage, st
 const stageQuickFilters = (stages: readonly PromotionStage[]) =>
   stages.map((stage) => STAGE_FILTERS.find((item) => item.stage === stage)!);
 export const QUICK_FILTERS: readonly QuickFilter[] = [
-  ...stageQuickFilters(["待推送仓库", "待仓库发货", "催发", "重要催发", "档期内", "超时", "待主管审核"]),
+  ...stageQuickFilters(["待推送仓库", "待仓库发货", "催发", "重要催发", "档期内", "超时", "待补发布", "待主管审核"]),
   { label: "缺收款码", badge: "missing_qr" },
   ...stageQuickFilters(["推广驳回 · 待重提", "待财务付款", "结款驳回 · 待重提", "待传结款截图"]),
   { label: "满 7 天可录", badge: "metrics_due" }, { label: "复盘待写", badge: "retro_due" }, { label: "已完结", completed: true },

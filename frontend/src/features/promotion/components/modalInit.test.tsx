@@ -11,7 +11,7 @@ import { ResubmitModal } from "./ResubmitModal";
 import { ReturnWaybillModal } from "./ReturnWaybillModal";
 import { SourceExtraModal } from "./SourceExtraModal";
 
-const api = vi.hoisted(() => ({ setReturnWaybill: vi.fn(async () => ({})) }));
+const api = vi.hoisted(() => ({ setReturnWaybill: vi.fn(async () => ({})), getPromotion: vi.fn(async () => ({id: "p1"})), promotionDetailKey: (id: string) => ["promotions", "detail", id] }));
 vi.mock("@/features/promotion/api", () => api);
 vi.mock("@/features/product/api", () => ({
   listSkusByStyle: () => Promise.resolve([]),

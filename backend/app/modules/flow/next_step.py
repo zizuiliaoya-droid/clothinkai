@@ -26,6 +26,7 @@ PROMOTION_NEXT_STEP: dict[str, NextStep | None] = {
     "重要催发": NextStep("博主拖得较久，等 PR 重点催发", _PR),
     "超时": NextStep("发布已超时，等 PR 跟进（继续催发或召回）", _PR),
     "未排期": NextStep("还没有约定发布时间，等 PR 补上排期", _PR),
+    "待补发布": NextStep("等 PR 补齐各约定账号的发文链接和发布日期", _PR),
     "待主管审核": NextStep("等主管审核推广", "主管"),
     "推广驳回 · 待重提": NextStep("推广审核被驳回，等 PR 修改后重提", _PR),
     "待财务付款": NextStep("等财务付款", "财务"),

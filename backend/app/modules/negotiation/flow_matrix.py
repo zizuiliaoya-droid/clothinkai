@@ -118,6 +118,7 @@ SUBMIT_GATES: tuple[Gate, ...] = (
 # ★⁴ 确认收货信息：三项非空、电话格式；都在收货弹窗里填
 RECEIVER_GATES: tuple[Gate, ...] = (
     Gate("style_id", "款式", in_dialog=True),
+    Gate("goods_items", "颜色尺码", in_dialog=True, present=lambda d: d.items_complete),
     Gate("receiver_name", "收件人", in_dialog=True),
     Gate("receiver_phone", "收件电话", in_dialog=True, present=_phone_ok),
     Gate("receiver_address", "收件地址", in_dialog=True),

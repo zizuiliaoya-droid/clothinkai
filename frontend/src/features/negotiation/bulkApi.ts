@@ -15,7 +15,7 @@ export interface BulkResult {
 export interface BulkResponse { results: BulkResult[]; success: number; skipped: number; failed: number }
 export interface BulkCreateItem { client_create_key: string; payload: NegotiationCreate }
 export const BULK_LIMIT = 50;
-export const BULK_ACTION_LABEL: Record<BulkAction, string> = {submit: "提交审核", review: "主管审核", "final-review": "老板审核", "confirm-receiver": "确认收货"};
+export const BULK_ACTION_LABEL: Record<BulkAction, string> = {submit: "提交审核", review: "主管审核", "final-review": "老板审核", "confirm-receiver": "补款补码并生成推广"};
 export const BULK_ACTION_UI: Record<BulkAction, string> = {submit: "submit", review: "manager_review", "final-review": "final_review", "confirm-receiver": "receiver_confirm"};
 export async function bulkCreate(creationGroupId: string, items: BulkCreateItem[]): Promise<BulkResponse> {
   return (await apiClient.post<BulkResponse>("/api/negotiations/bulk/create", {creation_group_id: creationGroupId, items}, {timeout: 120_000})).data;

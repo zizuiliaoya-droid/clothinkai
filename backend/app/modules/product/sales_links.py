@@ -65,15 +65,23 @@ async def resolve_sales_link(
         if not any(link.id == selected_id for link in links):
             raise ValidationError("销售链接未关联本次合作商品或已停用", code="INVALID_SALES_LINK")
         return selected_id
+    if not links:
+        return None
+    default_id = await session.scalar(
+        select(GoodsMain.default_sales_platform_product_id).where(
+            GoodsMain.id == goods_main_id, GoodsMain.tenant_id == links[0].tenant_id
+        )
+    )
+    if default_id is not None and any(link.id == default_id for link in links):
+        return default_id
     # 千牛与万相台保持各自的来源记录；既有核算按归属商品/渠道合并，
     # 同一目标的两种来源不构成两份合作费用。
     targets = {(link.goods_main_id, link.channel) for link in links}
     if len(targets) > 1:
         raise ValidationError(
-            "该商品关联多个销售核算目标，请选择本次合作归集的链接", code="SALES_LINK_REQUIRED"
+            "该商品关联多个销售核算目标，请联系商品维护人员在商品管理配置默认销售归集",
+            code="SALES_LINK_REQUIRED",
         )
-    if not links:
-        return None
     return min(
         links, key=lambda link: (link.platform != "千牛", link.platform, link.platform_id)
     ).id

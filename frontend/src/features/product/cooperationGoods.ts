@@ -11,6 +11,8 @@ export function goodsCooperationLabel(goods: Goods): string {
 
 export function defaultSalesLink(links: readonly GoodsSalesLink[]): string | undefined {
   links = links.filter(link => link.is_active !== false);
+  const configured = links.find(link => link.is_default);
+  if (configured) return configured.id;
   const targets = new Set(links.map(link => `${link.goods_main_id}/${link.channel}`));
   if (targets.size !== 1) return undefined;
   return links.find(link => link.platform === "千牛")?.id ?? links[0]?.id;

@@ -134,6 +134,7 @@ class NegotiationReceiverUpdate(BaseModel):
     receiver_name: _ReceiverNameField = None
     receiver_phone: _ReceiverPhoneField = None
     receiver_address: _ReceiverAddressField = None
+    selection: NegotiationSelectionUpdate | None = None
 
 
 class NegotiationReceiverConfirm(BaseModel):
@@ -146,6 +147,7 @@ class NegotiationReceiverConfirm(BaseModel):
     receiver_name: _ReceiverNameField = None
     receiver_phone: _ReceiverPhoneField = None
     receiver_address: _ReceiverAddressField = None
+    selection: NegotiationSelectionUpdate | None = None
 
 
 class NegotiationReassignRequest(BaseModel):

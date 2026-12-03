@@ -23,6 +23,7 @@ from app.modules.negotiation.schemas import (
     NegotiationListFilters,
     NegotiationReceiverConfirm,
     NegotiationReviewRequest,
+    NegotiationSelectionUpdate,
     NegotiationUpdate,
 )
 from app.modules.negotiation.service import NegotiationService, _submit_snapshot
@@ -119,12 +120,27 @@ async def test_complete_new_draft_uses_original_two_level_flow(
             created.id, NegotiationFinalReviewRequest(action="approve"), flow_users.admin
         )
     ).status == "待补收货地址"
+    if not select_sku:
+        with pytest.raises(FlowGateMissingError) as exc:
+            await svc.confirm_receiver(
+                created.id,
+                NegotiationReceiverConfirm(
+                    receiver_name="测试收件人",
+                    receiver_phone="13800000000",
+                    receiver_address="测试收件地址",
+                ),
+                flow_users.pr,
+            )
+        assert "goods_items" in {key for key, _ in exc.value.missing}
     final = await svc.confirm_receiver(
         created.id,
         NegotiationReceiverConfirm(
             receiver_name="测试收件人",
             receiver_phone="13800000000",
             receiver_address="测试收件地址",
+            selection=NegotiationSelectionUpdate(
+                style_id=style.id, items=[GoodsItemIn(style_id=style.id, sku_id=sku.id)]
+            ),
         ),
         flow_users.pr,
     )
@@ -133,15 +149,7 @@ async def test_complete_new_draft_uses_original_two_level_flow(
     assert promo.style_id == style.id and promo.quote_amount == 0
     promotions = PromotionService(session)
     selected_item = GoodsItemIn(style_id=style.id, sku_id=sku.id)
-    if not select_sku:
-        assert promo.sku_id is None
-        with pytest.raises(FlowGateMissingError) as exc:
-            await promotions.ship_push(
-                final.promotion_id, PromotionShipPushRequest(), flow_users.pr_manager
-            )
-        assert [key for key, _ in exc.value.missing] == ["goods_items"]
-        # 推送缺项会回滚事务，重新载入 ORM 操作人后再补齐重试。
-        await session.refresh(flow_users.pr_manager)
+    assert promo.sku_id == sku.id
     pushed = await promotions.ship_push(
         final.promotion_id,
         PromotionShipPushRequest(items=[selected_item]),

@@ -90,6 +90,7 @@ import { GoodsImages } from "@/components/GoodsImages/GoodsImages";
 import { DisplayNameCell } from "@/components/DisplayNameCell/DisplayNameCell";
 import { EngagementTags } from "@/features/flow/EngagementTags";
 import { UrgeModal } from "@/components/UrgeModal/UrgeModal";
+import { canRegisterPublication, cooperationPlatforms, publicationProgressText } from "@/features/promotion/publication";
 import { PLATFORMS } from "@/features/common/platforms";
 import { isApiError } from "@/services/apiClient";
 
@@ -303,6 +304,10 @@ export function PromotionListPage() {
 
   /** 审核通过前的确认框：写清应付与去向。 */
   function confirmApprove(record: Promotion) {
+    if (record.fulfillment && !record.fulfillment.complete) {
+      Modal.warning({title: "请先补齐发布记录", content: publicationProgressText(record), okText: canRegisterPublication(record) ? "去补齐" : "知道了", onOk: () => { if (canRegisterPublication(record)) {setPublishTarget(record); setPublishOpen(true);} }});
+      return;
+    }
     Modal.confirm({
       title: `审核通过 · ${record.internal_code}`,
       content: approveConfirmText(record.quote_amount, record.existing_settlement_status),
@@ -385,6 +390,7 @@ export function PromotionListPage() {
         comment: { label: "留言", onClick: () => openLine(record) },
       },
       edits: {
+        platform_posts: { label: "登记发布", onClick: () => {setPublishTarget(record); setPublishOpen(true);} },
         other_info: { label: "其他信息", onClick: () => setExtraTarget(record) },
         return_waybill: { label: record.return_waybill ? "改寄回信息" : "填寄回信息", onClick: () => setWaybillTarget(record) },
         // PR-5 起归属商品只有主管、管理员能改（11-53），PR 的 edits 里没有 goods
@@ -425,7 +431,7 @@ export function PromotionListPage() {
   const hasOperations = data?.items.some((row) => flowMenuItems(row).length > 0);
   const columns: ColumnsType<Promotion> = [
     { title: "跟进", key: "engagement", width: 150, render: (_, row) => <EngagementTags comment={row.comment_state} followUp={row.follow_up} /> },
-    { title: "当前阶段", key: "stage", width: 230, fixed: screens.md ? "left" : undefined, render: (_, row) => <PromotionStageCell row={row} /> },
+    { title: "当前阶段", key: "stage", width: 230, fixed: screens.md ? "left" : undefined, render: (_, row) => <PromotionStageCell row={row} onRegister={!readOnly && canRegisterPublication(row) ? () => {setPublishTarget(row); setPublishOpen(true);} : undefined} /> },
     { title: "合作博主", key: "blogger", width: 190, className: LINE_ROW_IGNORE_CLASS, render: (_, row) => <div>
       <BloggerHoverCard bloggerId={row.blogger_id} bloggerName={row.blogger_nickname} accountSnapshot={row.account_snapshot}>
         <Space size={4} wrap><Typography.Text>{row.blogger_nickname || "未填写昵称"}</Typography.Text><Button type="link" size="small">博主资料</Button></Space>
@@ -513,7 +519,7 @@ export function PromotionListPage() {
           </Tooltip>
         ),
     },
-    { title: "合作平台", dataIndex: "platform", width: 150, render: (value: string, row: Promotion) => <Space size={2} wrap><span>{value}</span>{row.extra_platforms?.map((p) => <Tag key={p}>＋{p}</Tag>)}</Space> },
+    { title: "合作平台", dataIndex: "platform", width: 150, render: (_value: string, row: Promotion) => <Space size={2} wrap>{cooperationPlatforms(row).map(p => <Tag key={p}>{p}</Tag>)}{row.account_snapshot && <span>{row.account_snapshot.accounts.length}个账号</span>}</Space> },
     { title: "合作日期", dataIndex: "cooperation_date", width: 110 },
     {
       title: "预定发布日期",

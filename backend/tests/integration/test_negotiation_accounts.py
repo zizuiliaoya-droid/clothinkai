@@ -34,11 +34,13 @@ async def test_legacy_draft_explicit_dual_platform_selection_survives_finalizati
             flow_users.pr_manager,
         )
         style = await product_factory.style()
+        sku = await product_factory.sku(style)
         original = await negotiation_factory.negotiation(
             style=style,
             blogger=primary,
             pr=flow_users.pr,
             scheduled_publish_date=date(2026, 12, 20),
+            items=[(style, sku)],
         )
         svc = NegotiationService(session)
         unchanged = await svc.update(

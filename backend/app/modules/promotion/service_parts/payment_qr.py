@@ -41,7 +41,7 @@ _READONLY_REASON = "已停用 / 已取消，只读"
 _SETTLED = frozenset({SettlementStatus.PAID.value, SettlementStatus.SETTLED.value})
 # ④ 放行只剩 D 列、E 列的待财务付款（结款单待付款）与结款驳回、G 列召回中
 _OPEN_STAGES = frozenset(
-    {"待主管审核", "推广驳回 · 待重提", "待财务付款", "结款驳回 · 待重提", "召回中"}
+    {"待补发布", "待主管审核", "推广驳回 · 待重提", "待财务付款", "结款驳回 · 待重提", "召回中"}
 )
 # 结款单状态（推广模块不 import finance，同 review 的 R2 ⑥）
 _SETTLEMENT_PAYING = "待财务付款"

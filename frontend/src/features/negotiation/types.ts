@@ -206,6 +206,13 @@ export interface NegotiationReceiverUpdate {
   receiver_name?: string | null;
   receiver_phone?: string | null;
   receiver_address?: string | null;
+  selection?: NegotiationSelection;
+}
+
+export interface NegotiationSelection {
+  style_id: string;
+  goods_main_id?: string | null;
+  items: NegotiationItemIn[];
 }
 
 /** 确认收货信息并生成推广单（N9）：以 body 为准。 */
@@ -213,6 +220,7 @@ export interface NegotiationReceiverConfirm {
   receiver_name: string | null;
   receiver_phone: string | null;
   receiver_address: string | null;
+  selection?: NegotiationSelection;
 }
 
 /** `GET /goods-members`：明细该有哪几行；goods_main_id = 传入的或后端推定的。 */

@@ -1028,7 +1028,7 @@ class PromotionRepository:
         ),
         -- 阶段放在只有推广单列的这一层算：style 也有 is_active，放进上面的 JOIN 会歧义
         staged AS (
-            SELECT base.*, {stage_sql_expr()} AS stage
+            SELECT base.*, {stage_sql_expr('base')} AS stage
             FROM base
         )
         SELECT * FROM staged WHERE 1=1
@@ -1296,7 +1296,7 @@ class PromotionRepository:
         # 阶段只在只有推广单列的这一层算：goods_main / sku 也有 is_active，放进 JOIN 那层会歧义
         from_sql = f"""
         WITH base AS (
-            SELECT p.*, {stage_sql_expr()} AS stage
+            SELECT p.*, {stage_sql_expr('p')} AS stage
             FROM promotion p
             WHERE {" AND ".join(base_where)}
         )

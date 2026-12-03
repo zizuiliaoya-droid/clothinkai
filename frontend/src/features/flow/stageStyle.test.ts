@@ -33,8 +33,8 @@ describe("stageStyle", () => {
     }
   });
 
-  it("推广单阶段 22 个、文案 = 阶段名（与后端同名，不另起界面文案）", () => {
-    expect(PROMOTION_STAGES).toHaveLength(22);
+  it("推广单阶段 23 个、文案 = 阶段名（与后端同名，不另起界面文案）", () => {
+    expect(PROMOTION_STAGES).toHaveLength(23);
     for (const s of PROMOTION_STAGES) expect(PROMOTION_STAGE_STYLE[s].label).toBe(s);
   });
 

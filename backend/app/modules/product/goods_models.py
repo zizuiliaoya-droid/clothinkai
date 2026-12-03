@@ -64,6 +64,18 @@ class GoodsMain(TenantScopedModel):
     is_suit: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     """是否套装。为 true 时样品成本取关联款式的成本之和。"""
 
+    default_sales_platform_product_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey(
+            "platform_product.id",
+            name="fk_goods_default_sales_link",
+            ondelete="SET NULL",
+            use_alter=True,
+        ),
+        nullable=True,
+    )
+    """新合作的默认销售归集链接；不回写既有谈款、推广的销售快照。"""
+
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     """软删除（PRD 改动 1：允许删除但不物理删历史数据）。"""

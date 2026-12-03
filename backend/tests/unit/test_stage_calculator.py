@@ -49,9 +49,9 @@ def _stage(**kw: Any) -> str:
 
 
 class TestConstants:
-    def test_22_stages_unique(self) -> None:
-        assert len(PROMOTION_STAGES) == 22
-        assert len(set(PROMOTION_STAGES)) == 22
+    def test_23_stages_unique(self) -> None:
+        assert len(PROMOTION_STAGES) == 23
+        assert len(set(PROMOTION_STAGES)) == 23
 
     def test_every_stage_has_column(self) -> None:
         assert set(STAGE_COLUMN) == set(PROMOTION_STAGES)
