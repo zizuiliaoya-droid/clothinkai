@@ -49,6 +49,7 @@ def test_legacy_mapping_download_roundtrip_preserves_custom_columns(platform: st
         "粉丝画像",
         "联系人",
         "平台",
+        "抖音后台主页",
     ]
     assert sheet.cell(1, 8).comment.text == "必填"
     assert not sheet.data_validations.dataValidation[0].allow_blank
@@ -81,6 +82,7 @@ def test_legacy_mapping_download_roundtrip_preserves_custom_columns(platform: st
         "gender_target": "女性",
         "remark": "自定义备注",
         "platform": platform,
+        "douyin_creator_url": None,
     }
     assert mapping.mapping_config == before
 
