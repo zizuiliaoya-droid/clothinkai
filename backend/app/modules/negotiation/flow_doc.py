@@ -92,7 +92,7 @@ def build_negotiation_doc(source: Any, *, items_complete: bool) -> NegotiationDo
         owner_id=pr_id,
         negotiator_id=pr_id,
         items_complete=items_complete,
-        selection_pending=(
+        selection_pending=bool(
             source.get("selection_pending", False)
             if isinstance(source, Mapping)
             else getattr(source, "selection_pending", False)

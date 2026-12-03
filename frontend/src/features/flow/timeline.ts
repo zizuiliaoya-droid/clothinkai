@@ -178,6 +178,7 @@ const KEY_LABELS: Record<string, string> = {
   blogger_id: "博主",
   style_id: "主款",
   goods_main_id: "归属商品",
+  selection_pending: "博主未选款",
   goods_items: "颜色尺码",
   sku_id: "主款颜色尺码",
   cooperation_mode: "合作模式",
