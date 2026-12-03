@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
 import { useSupportStore } from "@/stores/supportStore";
 // 推广列表点一行开主线抽屉（流程线 8.4）：页签 单据详情 / 金额改动 / 催发记录；「金额改动记录」菜单切到金额改动页签；
 // 金额改动页签与菜单只看页级 ui.actions.amount_log（运营没有），不看报价值；详情按 ui.fields 出分组；不出商品编码。
@@ -10,6 +11,7 @@ import type { UiState } from "@/features/flow/keys";
 import type { Promotion, PromotionListFilters, PromotionPage } from "./types";
 
 const api = vi.hoisted(() => ({
+  getBlogger: vi.fn(),
   listPromotions: vi.fn(),
   getPromotionStageCounts: vi.fn(),
   getPromotion: vi.fn(),
@@ -28,6 +30,7 @@ vi.mock("@/features/promotion/api", async (importOriginal) => ({
   promotionAmountLog: api.promotionAmountLog,
   getPromotionFilterOptions: api.getPromotionFilterOptions,
 }));
+vi.mock("@/features/blogger/api", () => ({getBlogger: api.getBlogger}));
 vi.mock("@/features/preference/api", () => ({
   getFilterPreference: api.getFilterPreference,
   saveFilterPreference: api.saveFilterPreference,
@@ -243,14 +246,21 @@ describe("PromotionListPage 主线抽屉", () => {
   });
 
   it("推广列表和详情显示合作博主昵称及平台账号", async () => {
+    useAuthStore.setState({user: {id: "u1", username: "pr1", display_name: null, email: null, status: "active", roles: ["pr"]}, isAuthenticated: true});
+    api.getBlogger.mockResolvedValue({id: "b1", platform: "小红书", nickname: "合作博主甲", xiaohongshu_id: "creator-1202", homepage_url: "https://example.com/creator-1202"});
+    vi.mocked(getPromotionColumnPreference).mockResolvedValue({order: [], hidden: ["blogger", "like_count"]});
     const entry = promotion({blogger_nickname: "合作博主甲", blogger_account: "creator-1202", blogger_platform: "小红书"});
     renderPage([entry], {...entry, ui: {...DETAIL_UI, fields: {...DETAIL_UI.fields, cooperation: {state: "read"}}}});
     expect(await screen.findByText("合作博主甲")).toBeTruthy();
+    await waitFor(() => expect(getPromotionColumnPreference).toHaveBeenCalled());
+    expect(screen.getByRole("button", {name: "博主资料"})).toBeTruthy();
+    expect(api.getBlogger).not.toHaveBeenCalled();
     expect(screen.getByText("小红书 · creator-1202")).toBeTruthy();
     fireEvent.click(screen.getByText("B1102"));
     await waitFor(() => expect(drawer()).toBeTruthy());
     expect(await within(drawer()).findByText("合作博主甲")).toBeTruthy();
     expect(within(drawer()).getByText("小红书 · creator-1202")).toBeTruthy();
+    expect(await within(drawer()).findByRole("link", {name: "打开主页"})).toHaveAttribute("href", "https://example.com/creator-1202");
   });
 
   it("id 落点独立取详情，目标不在列表页也打开", async () => {

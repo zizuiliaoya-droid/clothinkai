@@ -426,9 +426,9 @@ export function PromotionListPage() {
   const columns: ColumnsType<Promotion> = [
     { title: "跟进", key: "engagement", width: 150, render: (_, row) => <EngagementTags comment={row.comment_state} followUp={row.follow_up} /> },
     { title: "当前阶段", key: "stage", width: 230, fixed: screens.md ? "left" : undefined, render: (_, row) => <PromotionStageCell row={row} /> },
-    { title: "合作博主", key: "blogger", width: 190, render: (_, row) => <div>
-      <BloggerHoverCard bloggerId={row.blogger_id} bloggerName={row.blogger_nickname}>
-        <Typography.Link>{row.blogger_nickname || "未填写昵称"}</Typography.Link>
+    { title: "合作博主", key: "blogger", width: 190, className: LINE_ROW_IGNORE_CLASS, render: (_, row) => <div>
+      <BloggerHoverCard bloggerId={row.blogger_id} bloggerName={row.blogger_nickname} accountSnapshot={row.account_snapshot}>
+        <Space size={4} wrap><Typography.Text>{row.blogger_nickname || "未填写昵称"}</Typography.Text><Button type="link" size="small">博主资料</Button></Space>
       </BloggerHoverCard>
       {row.blogger_account && <div style={{color: token.colorTextSecondary, fontSize: token.fontSizeSM}}>
         {row.blogger_platform || row.platform} · {row.blogger_account}

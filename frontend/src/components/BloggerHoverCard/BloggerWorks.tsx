@@ -64,7 +64,7 @@ function WorkHistory({ bloggerId, snapshotId }: { bloggerId: string; snapshotId:
     ]} />;
 }
 
-export function BloggerWorks({ bloggerId, enabled }: { bloggerId: string; enabled: boolean }) {
+export function BloggerWorks({ bloggerId, enabled, showBasic = true }: { bloggerId: string; enabled: boolean; showBasic?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -73,7 +73,7 @@ export function BloggerWorks({ bloggerId, enabled }: { bloggerId: string; enable
   const [form] = Form.useForm<WorkInput>();
   const readOnly = useReadOnlySupport();
   const qc = useQueryClient();
-  const basic = useQuery({ queryKey: ["blogger-card-basic", bloggerId], queryFn: () => getBlogger(bloggerId), enabled: enabled || expanded, staleTime: 60_000 });
+  const basic = useQuery({ queryKey: ["blogger-card-basic", bloggerId], queryFn: () => getBlogger(bloggerId), enabled: showBasic && (enabled || expanded), staleTime: 60_000 });
   const query = useQuery({
     queryKey: ["blogger-works", bloggerId, dateFrom, dateTo, page],
     queryFn: () => listWorks(bloggerId, { page, date_from: dateFrom || undefined, date_to: dateTo || undefined }),
@@ -100,7 +100,7 @@ export function BloggerWorks({ bloggerId, enabled }: { bloggerId: string; enable
     { title: "来源", dataIndex: "source", width: 150 },
   ];
   return <>
-    {basic.data && <Space wrap style={{ marginBottom: 8 }}>
+    {showBasic && basic.data && <Space wrap style={{ marginBottom: 8 }}>
       <Typography.Text>{basic.data.platform} · {basic.data.xiaohongshu_id}</Typography.Text>
       <Typography.Text type="secondary">粉丝 {numberText(basic.data.follower_count)}</Typography.Text>
       {basic.data.homepage_url && <a href={basic.data.homepage_url} target="_blank" rel="noopener noreferrer">打开主页</a>}

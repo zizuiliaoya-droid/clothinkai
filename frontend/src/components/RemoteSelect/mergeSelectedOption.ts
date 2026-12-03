@@ -3,6 +3,7 @@ export interface PickerOption {
   value: string;
   label: string;
   homepageUrl?: string | null;
+  douyinCreatorUrl?: string | null;
 }
 
 /**

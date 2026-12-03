@@ -253,7 +253,7 @@ export function NegotiationPage() {
       fixed: screens.md ? "left" : undefined,
       className: LINE_ROW_IGNORE_CLASS,
       render: (name: string | null, row) => (
-        <BloggerHoverCard bloggerId={row.blogger_id} bloggerName={name}>
+        <BloggerHoverCard bloggerId={row.blogger_id} bloggerName={name} accountSnapshot={row.account_snapshot} hideHistoryMetrics>
           {name ?? "—"}
         </BloggerHoverCard>
       ),

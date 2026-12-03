@@ -48,12 +48,13 @@ it.each([false, true])("空工作微信字典，新建在enabled=%s时遵守准�
   fireEvent.change(screen.getByLabelText("账号"), {target: {value: "xhs-new"}});
   fireEvent.change(screen.getByLabelText("昵称"), {target: {value: "新博主"}});
   fireEvent.change(screen.getByLabelText("主页链接"), {target: {value: "https://www.douyin.com/user/new-blogger"}});
+  fireEvent.change(screen.getByLabelText("抖音后台主页（抖音指数）"), {target: {value: "https://creator.douyin.com/detail/new-blogger"}});
   fireEvent.submit(document.querySelector(".ant-modal-body form")!);
   if (enabled) {
     expect(await screen.findByText("请选择认领使用的工作微信")).toBeTruthy();
     expect(api.createBlogger).not.toHaveBeenCalled();
   } else {
-    await waitFor(() => expect(api.createBlogger).toHaveBeenCalledWith(expect.objectContaining({xiaohongshu_id: "xhs-new", nickname: "新博主", platform: "抖音", homepage_url: "https://www.douyin.com/user/new-blogger"})));
+    await waitFor(() => expect(api.createBlogger).toHaveBeenCalledWith(expect.objectContaining({xiaohongshu_id: "xhs-new", nickname: "新博主", platform: "抖音", homepage_url: "https://www.douyin.com/user/new-blogger", douyin_creator_url: "https://creator.douyin.com/detail/new-blogger"})));
     expect(api.createBlogger.mock.calls[0][0].claim_work_wechat_id).toBeUndefined();
   }
 });
@@ -120,10 +121,25 @@ it("编辑旧小红书账号保留平台并允许历史中文账号原样保存"
   await show(false);
   fireEvent.click(await screen.findByRole("button", {name: "编辑"}));
   expect(screen.getByLabelText("账号")).toBeDisabled();
+  expect(screen.queryByLabelText("抖音后台主页（抖音指数）")).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("昵称"), {target: {value: "修改昵称"}});
   fireEvent.submit(document.querySelector(".ant-modal-body form")!);
   await waitFor(() => expect(api.updateBlogger).toHaveBeenCalledWith("existing", expect.objectContaining({
     xiaohongshu_id: "历史中文账号", nickname: "修改昵称", platform: "小红书",
   })));
   expect(api.createBlogger).not.toHaveBeenCalled();
+});
+
+it("编辑抖音账号分别回显两种主页，换为其他平台时清除后台链接", async () => {
+  api.listBloggers.mockResolvedValue({items: [{id: "douyin", xiaohongshu_id: "dy-account", nickname: "抖音博主", platform: "抖音", is_active: true,
+    category_tags: [], quality_tags: [], quote_note: null, homepage_url: "https://example.com/public", douyin_creator_url: "https://creator.douyin.com/detail/old"}], total: 1, page: 1, page_size: 10});
+  api.updateBlogger.mockResolvedValue({id: "douyin"});
+  await show(false); fireEvent.click(await screen.findByRole("button", {name: "编辑"}));
+  expect(screen.getByLabelText("主页链接")).toHaveValue("https://example.com/public");
+  expect(screen.getByLabelText("抖音后台主页（抖音指数）")).toHaveValue("https://creator.douyin.com/detail/old");
+  fireEvent.mouseDown(screen.getByLabelText("平台"));
+  fireEvent.click(await screen.findByText("小红书", {selector: ".ant-select-item-option-content"}));
+  expect(screen.queryByLabelText("抖音后台主页（抖音指数）")).not.toBeInTheDocument();
+  fireEvent.submit(document.querySelector(".ant-modal-body form")!);
+  await waitFor(() => expect(api.updateBlogger).toHaveBeenCalledWith("douyin", expect.objectContaining({platform: "小红书", homepage_url: "https://example.com/public", douyin_creator_url: null})));
 });

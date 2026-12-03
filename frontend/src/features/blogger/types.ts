@@ -50,6 +50,7 @@ export interface Blogger {
   // 8b：抖音网页ID、主页链接、灰豚抖音统计快照、报价备注（与报价同一条字段权限，看不到收到 null）
   web_id?: string | null;
   homepage_url?: string | null;
+  douyin_creator_url?: string | null;
   platform_metrics?: BloggerPlatformMetrics | null;
   quote_note?: string | null;
   created_at: string;
@@ -87,6 +88,7 @@ export interface BloggerCreate {
   is_suspected_fake?: boolean;
   web_id?: string | null;
   homepage_url?: string | null;
+  douyin_creator_url?: string | null;
   quote_note?: string | null;
 }
 
@@ -114,6 +116,7 @@ export interface BloggerUpdate {
   is_active?: boolean;
   web_id?: string | null;
   homepage_url?: string | null;
+  douyin_creator_url?: string | null;
   quote_note?: string | null;
 }
 

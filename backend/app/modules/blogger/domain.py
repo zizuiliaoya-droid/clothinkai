@@ -30,6 +30,7 @@ BLOGGER_SENSITIVE_FIELDS: frozenset[str] = frozenset(
         "platform",
         "web_id",
         "homepage_url",
+        "douyin_creator_url",
         "quote_note",
     }
 )

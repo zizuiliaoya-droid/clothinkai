@@ -8,6 +8,7 @@ import { createBlogger, getBlogger } from "./api";
 import { linkAccount, type AccountGroupData } from "./accounts";
 import { listWorkWechats } from "./claims";
 import { extractHomepageUrl, safeHomepageUrl } from "./display";
+import { DouyinCreatorField } from "./DouyinCreatorField";
 import type { BloggerCreate } from "./types";
 
 export function AddCooperationAccount({primaryId, data, onLinked}: {
@@ -39,7 +40,7 @@ export function AddCooperationAccount({primaryId, data, onLinked}: {
   });
   const create = useMutation({
     mutationFn: async (values: BloggerCreate) => {
-      const account = await createBlogger({...values, xiaohongshu_id: values.xiaohongshu_id.trim(), nickname: values.nickname.trim()});
+      const account = await createBlogger({...values, ...(values.platform !== "抖音" ? {douyin_creator_url: null} : {}), xiaohongshu_id: values.xiaohongshu_id.trim(), nickname: values.nickname.trim()});
       setCreatedId(account.id);
       const view = await linkAccount(primaryId, account.id);
       return {view, id: account.id};
@@ -60,7 +61,7 @@ export function AddCooperationAccount({primaryId, data, onLinked}: {
         if (mode === "new") create.mutate(values);
         else if (candidateId && candidate.data && !candidateReason) link.mutate(candidateId);
       }}>
-        <Form.Item name="platform" label="其他账号平台" rules={[{required: true, message: "请选择平台"}]}><Select options={PLATFORMS.map(value => ({value, label: value}))} onChange={() => setCandidateId(undefined)} /></Form.Item>
+        <Form.Item name="platform" label="其他账号平台" rules={[{required: true, message: "请选择平台"}]}><Select options={PLATFORMS.map(value => ({value, label: value}))} onChange={() => {setCandidateId(undefined); form.setFieldValue("douyin_creator_url", null);}} /></Form.Item>
         {mode === "existing" ? <>
           <Form.Item label="已有合作账号"><BloggerSelect platform={platform} value={candidateId} onChange={id => setCandidateId(id)} placeholder="搜索昵称、平台账号或网页ID" /></Form.Item>
           {candidateReason && <Alert type="warning" showIcon message={candidateReason} />}
@@ -71,6 +72,7 @@ export function AddCooperationAccount({primaryId, data, onLinked}: {
           <Form.Item name="xiaohongshu_id" label="平台账号ID" rules={[{required: true, whitespace: true, message: "请输入真实平台账号ID"}, {pattern: /^[A-Za-z0-9_.\-]+$/, message: "账号只能包含字母、数字、_ . -"}]} extra="填写平台显示的真实账号ID；仅有昵称或分享短链不能识别账号。"><Input maxLength={64} /></Form.Item>
           <Form.Item name="nickname" label="博主名称" rules={[{required: true, whitespace: true, message: "请输入博主名称"}]}><Input maxLength={128} /></Form.Item>
           <Form.Item name="homepage_url" label="账号主页（可选）" normalize={value => extractHomepageUrl(value ?? "") ?? value} rules={[{validator: (_, value) => !value || safeHomepageUrl(value) ? Promise.resolve() : Promise.reject(new Error("请填写有效的 http/https 主页链接"))}]}><Input placeholder="可粘贴主页链接或分享文案" /></Form.Item>
+          <DouyinCreatorField platform={platform} />
           {data.new_account_requires_work_wechat && <Form.Item name="claim_work_wechat_id" label="认领主工作微信" rules={[{required: true, message: "请选择认领使用的工作微信"}]} extra="创建成功后自动认领；没有可选工作微信请主管先维护。"><Select loading={work.isLoading} options={(work.data?.items ?? []).filter(item => item.is_active).map(item => ({value: item.id, label: item.value}))} /></Form.Item>}
           {work.isError && <Alert type="error" message={extractErrorMessage(work.error)} />}
           <Button type="primary" htmlType="submit" loading={pending}>新建并添加账号</Button>

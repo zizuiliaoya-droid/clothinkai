@@ -18,6 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import AuditService
+from app.core.exceptions import ValidationError
 from app.core.metrics import blogger_search_results_count
 from app.core.security.field_permissions import (
     build_field_perm_context,
@@ -115,6 +116,7 @@ class BloggerService:
             is_suspected_fake=payload.is_suspected_fake,
             web_id=payload.web_id,
             homepage_url=payload.homepage_url,
+            douyin_creator_url=payload.douyin_creator_url,
             quote_note=payload.quote_note,
         )
         # U11 BR-U11-01: follower_count 提供时自动按阈值分级 blogger_type（8b：只对分级平台）
@@ -164,6 +166,11 @@ class BloggerService:
             if "platform" in fields_set and payload.platform is not None
             else blogger.platform
         )
+        if new_platform != "抖音":
+            if payload.douyin_creator_url:
+                raise ValidationError("抖音后台主页仅适用于抖音账号")
+            if blogger.douyin_creator_url:
+                payload = payload.model_copy(update={"douyin_creator_url": None})
         # 账号没变（没带 / 与库里相同，库里首尾空格不算差别）→ 不校验格式、不改库里原值：
         # 历史账号含中文（昵称当账号导进来的），前端编辑时会原样带上
         account_changed = (
@@ -249,6 +256,7 @@ class BloggerService:
             "xiaohongshu_id": payload.xiaohongshu_id,
             "nickname": payload.nickname,
             "platform": payload.platform.value,
+            "douyin_creator_url": payload.douyin_creator_url,
             "wechat": payload.wechat,
             "phone": payload.phone,
             "follower_count": payload.follower_count,
@@ -605,6 +613,7 @@ class BloggerService:
             crawler_metrics=dict(blogger.crawler_metrics or {}),
             web_id=blogger.web_id,
             homepage_url=blogger.homepage_url,
+            douyin_creator_url=blogger.douyin_creator_url,
             platform_metrics=blogger.platform_metrics,
             # 8b D3：报价备注与报价同一条读权限
             quote_note=blogger.quote_note if can_see_quote else None,

@@ -17,6 +17,7 @@ const BLOGGER_FIELD_LABELS: Record<string, string> = {
   remark: "备注",
   web_id: "网页ID",
   homepage_url: "主页链接",
+  douyin_creator_url: "抖音后台主页（抖音指数）",
 };
 
 export const CONFLICT_FIELD_LABELS: Record<string, Record<string, string>> = {

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Alert, Button, Checkbox, Modal, Space, Typography } from "antd";
 import { ArrowDownOutlined, ArrowUpOutlined, HolderOutlined, SettingOutlined } from "@ant-design/icons";
 import { extractErrorMessage } from "@/services/apiClient";
-import { DEFAULT_COLUMN_PREFERENCE, orderedColumnKeys, type ColumnOption, type ColumnPreference } from "./columnPreference";
+import { DEFAULT_COLUMN_PREFERENCE, orderedColumnKeys, promotionColumnPreference, type ColumnOption, type ColumnPreference } from "./columnPreference";
 
 interface Props {
   options: ColumnOption[];
@@ -16,7 +16,7 @@ interface Props {
 
 export function PromotionColumnSettings({ options, preference, loading, loadError, retry, saving, save }: Props) {
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState(preference);
+  const [draft, setDraft] = useState(() => promotionColumnPreference(preference));
   const [error, setError] = useState("");
   const keys = options.map((option) => option.key);
   const ordered = orderedColumnKeys(keys, draft);
@@ -32,7 +32,7 @@ export function PromotionColumnSettings({ options, preference, loading, loadErro
   async function submit() {
     setError("");
     try {
-      await save({ order: ordered, hidden: draft.hidden.filter((key) => keys.includes(key)) });
+      await save(promotionColumnPreference({ order: ordered, hidden: draft.hidden.filter((key) => keys.includes(key)) }));
       setOpen(false);
     } catch (failure) {
       setError(extractErrorMessage(failure, "列设置保存失败，请重试"));
@@ -42,7 +42,7 @@ export function PromotionColumnSettings({ options, preference, loading, loadErro
   return <>
     <Space wrap>
       <Button aria-label="列设置" icon={<SettingOutlined />} loading={loading} disabled={loadError} onClick={() => {
-        setDraft(preference); setError(""); setOpen(true);
+        setDraft(promotionColumnPreference(preference)); setError(""); setOpen(true);
       }}>列设置</Button>
       {loadError && <Button type="link" danger onClick={retry}>列设置加载失败，重试</Button>}
     </Space>
@@ -59,9 +59,9 @@ export function PromotionColumnSettings({ options, preference, loading, loadErro
               event.preventDefault(); if (!saving) move(event.dataTransfer.getData("text/plain"), key);
             }} style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 44, borderBottom: "1px solid #f0f0f0" }}>
             <HolderOutlined aria-hidden style={{ cursor: "grab", color: "#595959" }} />
-            <Checkbox checked={!draft.hidden.includes(key)} disabled={saving} onChange={(event) => setDraft((previous) => ({
+            <Checkbox checked={!draft.hidden.includes(key)} disabled={saving || key === "blogger"} onChange={(event) => setDraft((previous) => ({
               ...previous, hidden: event.target.checked ? previous.hidden.filter((item) => item !== key) : [...previous.hidden, key],
-            }))} style={{ flex: 1 }}>{label}</Checkbox>
+            }))} style={{ flex: 1 }}>{label}{key === "blogger" ? "（始终显示）" : ""}</Checkbox>
             <Button type="text" icon={<ArrowUpOutlined />} aria-label={`上移${label}`} disabled={saving || index === 0}
               onClick={() => move(key, ordered[index - 1])} />
             <Button type="text" icon={<ArrowDownOutlined />} aria-label={`下移${label}`} disabled={saving || index === ordered.length - 1}

@@ -940,7 +940,7 @@ class PromotionRepository:
             await self._session.execute(
                 text(
                     """
-                    SELECT r.id, r.blogger_id, r.promotion_id, r.content,
+                    SELECT r.id, r.blogger_id, r.promotion_id, r.content, r.publish_links_snapshot,
                            r.created_by, r.confirmed_by, r.confirmed_at, r.created_at,
                            p.internal_code AS promotion_internal_code,
                            p.style_code_snapshot AS style_code,

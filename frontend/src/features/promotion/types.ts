@@ -417,6 +417,8 @@ export interface Retrospective {
   promotion_internal_code: string | null;
   style_code: string | null;
   content: string;
+  publish_links: { account_id: string | null; platform: string; account: string | null; nickname: string | null; is_primary: boolean; publish_url: string }[];
+  publish_links_source: "snapshot" | "current" | "missing";
   created_by: string | null;
   created_by_name: string | null;
   confirmed_by: string | null;

@@ -664,6 +664,7 @@ class BloggerRetrospective(TenantScopedModel):
     而推广单本来也只走软删（``publish_status='已删除'``），不会真删行。"""
 
     content: Mapped[str] = mapped_column(Text, nullable=False)
+    publish_links_snapshot: Mapped[list[dict] | None] = mapped_column(JSONB, nullable=True)
     """自由文本。PRD：数据表现、博主配合度、是否二搭、下次合作建议等，不拆结构化字段。"""
 
     created_by: Mapped[UUID | None] = mapped_column(

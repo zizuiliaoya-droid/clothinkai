@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,6 +43,18 @@ async function open() { await screen.findByText("ready"); fireEvent.click(screen
 async function save() { fireEvent.click(screen.getByRole("button", { name: "保存" })); await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull()); }
 
 describe("推广列偏好", () => {
+  it("旧偏好不能隐藏合作博主，其他隐藏列和顺序保留，保存只纠正博主项", async () => {
+    const available = [...options, { key: "blogger", label: "合作博主" }];
+    vi.mocked(getPromotionColumnPreference).mockResolvedValue({ order: ["stage", "blogger", "code"], hidden: ["blogger", "quote"] });
+    mount(available); await screen.findByText("ready");
+    expect(screen.getByLabelText("当前列").textContent).toBe("stage,blogger,code,content_category");
+    await open();
+    const blogger = screen.getByRole("checkbox", { name: "合作博主（始终显示）" });
+    expect(blogger).toBeChecked(); expect(blogger).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "报价" })).not.toBeChecked();
+    await save();
+    expect(savePromotionColumnPreference).toHaveBeenCalledWith({ order: ["stage", "blogger", "code", "content_category", "quote"], hidden: ["quote"] });
+  });
   it("已有偏好保留点赞和寄回单号，恢复默认才隐藏两列", async () => {
     const available = [...options, { key: "like_count", label: "点赞量" }, { key: "return_waybill", label: "寄回单号" }];
     mount(available); await screen.findByText("ready");
