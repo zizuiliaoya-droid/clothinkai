@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // 谈款页列表：状态 Tab +「超时 N」、列、操作菜单按 row.ui、新建按页级 ui、超时行高亮。
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,7 +23,16 @@ vi.mock("@/features/negotiation/api", () => ({
   submitNegotiation: (...args: unknown[]) => submitMock(...args),
   createNegotiation: vi.fn(),
   updateNegotiation: vi.fn(),
-  bloggerCooperationHistory: vi.fn(),
+  bloggerCooperationHistory: vi.fn().mockResolvedValue({ total_cooperations: 0, items: [], total_rejections: 0, rejections: [] }),
+}));
+
+vi.mock("@/features/blogger/api", async (original) => ({
+  ...await original<typeof import("@/features/blogger/api")>(),
+  getBlogger: vi.fn().mockResolvedValue({ id: "b-1", nickname: "小美", platform: "小红书", xiaohongshu_id: "xiaomei" }),
+}));
+vi.mock("@/features/promotion/api", async (original) => ({
+  ...await original<typeof import("@/features/promotion/api")>(),
+  bloggerRetrospectives: vi.fn().mockResolvedValue([]),
 }));
 
 const lineEventsMock = vi.fn();
@@ -352,6 +361,11 @@ describe("NegotiationPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /操作/ }));
     fireEvent.click(screen.getByText("小美"));
     expect(lineEventsMock).not.toHaveBeenCalled();
+    const profile = screen.getByRole("dialog");
+    expect(within(profile).getByText("小美")).toBeTruthy();
+    expect(within(profile).getByRole("button", { name: "作品与采集记录" })).toBeTruthy();
+    fireEvent.click(within(profile).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     fireEvent.click(name);
     await waitFor(() => expect(lineEventsMock).toHaveBeenCalledWith("l-1"));
