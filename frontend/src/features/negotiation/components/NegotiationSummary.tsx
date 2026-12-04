@@ -1,7 +1,7 @@
 // 审核弹窗顶部的谈款摘要：博主、商品（简称 + 每个成员的颜色尺码）、模式、平台、约定发布、服务费、对接 PR。不显示编码（规-1）。
 import { CooperationAccountLinks } from "@/features/blogger/CooperationAccountLinks";
 import { BloggerHoverCard } from "@/components/BloggerHoverCard/BloggerHoverCard";
-import { Button, Descriptions, Tag, Typography } from "antd";
+import { Descriptions, Tag, Typography } from "antd";
 import { negotiationItemLines } from "../negotiationList";
 import type { Negotiation } from "../types";
 
@@ -11,7 +11,7 @@ export function NegotiationSummary({ row }: Props) {
   const lines = negotiationItemLines(row);
   return (
     <Descriptions size="small" column={1} bordered style={{ marginTop: 16 }}>
-      <Descriptions.Item label="博主">{row.blogger_nickname ?? "—"} <BloggerHoverCard bloggerId={row.blogger_id} bloggerName={row.blogger_nickname} accountSnapshot={row.account_snapshot} hideHistoryMetrics><Button type="link" size="small">博主资料</Button></BloggerHoverCard></Descriptions.Item>
+      <Descriptions.Item label="博主">{row.blogger_nickname ?? "—"} <BloggerHoverCard bloggerId={row.blogger_id} bloggerName={row.blogger_nickname} accountSnapshot={row.account_snapshot} hideHistoryMetrics>博主资料</BloggerHoverCard></Descriptions.Item>
       <Descriptions.Item label="合作份数">1 份（本单独立发文、结款；套装和双平台不加份数）</Descriptions.Item>
       <Descriptions.Item label="商品">
         <span title={row.goods_title ?? undefined}>{row.style_id ? (row.cooperation_label ?? row.display_short_name ?? row.style_name ?? "—") : row.selection_pending ? "博主未选款（审批后补选）" : "待补款"}</span>

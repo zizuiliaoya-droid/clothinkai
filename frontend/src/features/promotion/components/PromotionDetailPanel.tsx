@@ -68,7 +68,7 @@ export function PromotionDetailPanel({
       <FieldBlock ui={ui} group="cooperation" title="合作信息">
         <Descriptions size="small" column={{ xs: 1, sm: 2 }}>
           <Descriptions.Item label="合作博主"><BloggerHoverCard bloggerId={data.blogger_id} bloggerName={data.blogger_nickname} accountSnapshot={data.account_snapshot}>
-            <Space size={4} wrap><Typography.Text>{data.blogger_nickname || "未填写昵称"}</Typography.Text><Button type="link" size="small">博主资料</Button></Space>
+            {data.blogger_nickname || "未填写昵称"} · 博主资料
           </BloggerHoverCard></Descriptions.Item>
           <Descriptions.Item label="博主账号">{data.blogger_account ? `${data.blogger_platform || data.platform} · ${data.blogger_account}` : "—"}</Descriptions.Item>
           <Descriptions.Item label="合作账号主页"><CooperationAccountLinks bloggerId={data.blogger_id} accounts={data.account_snapshot?.accounts} primaryId={data.account_snapshot?.primary_account_id} /></Descriptions.Item>
