@@ -4,8 +4,9 @@ import { safeHomepageUrl } from "@/features/blogger/display";
 import { formatMoney } from "@/utils/money";
 import { useState } from "react";
 import {
+  Button,
   Divider,
-  Popover,
+  Drawer,
   Space,
   Spin,
   Table,
@@ -40,7 +41,7 @@ const publishColor: Record<string, string> = {
 };
 
 /**
- * 博主悬浮卡：展示最近几次合作过的款式（PRD V1.4 改动 3）。
+ * 博主资料抽屉：展示最近几次合作过的款式（PRD V1.4 改动 3）。
  *
  * PRD 原文有「当时 ROI」，业务方 10-02 确认卡片上不算 ROI，只看单篇点赞成本
  * （总推广成本 ÷ 7 天点赞数，录完 7 天数据之后才有值，口径在后端 calculate_cpl）。
@@ -52,7 +53,7 @@ const publishColor: Record<string, string> = {
  * 下半部分是历史复盘（PRD 改动 4）：跨单据沉淀在博主档案里，不随单据关闭丢失。
  * 只展示主管确认过的 —— 没过确认的是草稿，会误导下次选博主的人。
  *
- * 只在点击或悬停展开时发请求（``enabled: open``），列表不会预先逐行加载。
+ * 只在点击展开时发请求（``enabled: open``），列表不会预先逐行加载。
  */
 export function BloggerHoverCard({
   bloggerId,
@@ -79,7 +80,7 @@ export function BloggerHoverCard({
     staleTime: 60_000,
   });
   // 历史复盘（PRD 改动 4：跨单据沉淀，按时间倒序展示全部）。
-  // 和上面一样只在真 hover 时才发请求。
+  // 和上面一样只在打开资料时才发请求。
   const { data: retros, isLoading: retroLoading } = useQuery({
     queryKey: ["blogger-retrospectives", bloggerId],
     queryFn: () => bloggerRetrospectives(bloggerId),
@@ -170,10 +171,8 @@ export function BloggerHoverCard({
   ];
 
   const content = (
-    <div style={{ width: "min(560px, calc(100vw - 48px))" }}>
+    <div>
       {blogger && <BloggerLegacyMetrics blogger={blogger} />}
-      <CooperationAccountLinks bloggerId={bloggerId} accounts={accountSnapshot?.accounts} primaryId={accountSnapshot?.primary_account_id} enabled={open} />
-      <Divider style={{ margin: "12px 0" }} />
       <BloggerWorks bloggerId={bloggerId} enabled={open} showBasic={false} />
       <BloggerAudience bloggerId={bloggerId} enabled={open} />
       <Divider style={{ margin: "12px 0" }} />
@@ -212,7 +211,7 @@ export function BloggerHoverCard({
           共 {retros?.length} 条
         </Typography.Text>
       )}
-      <div style={{ marginTop: 8, maxHeight: 240, overflowY: "auto" }}>
+      <div style={{ marginTop: 8 }}>
         {retroLoading ? (
           <Spin style={{ padding: 16 }} />
         ) : (retros?.length ?? 0) === 0 ? (
@@ -256,18 +255,37 @@ export function BloggerHoverCard({
   );
 
   return (
-    <Popover
-      content={content}
-      title={bloggerName ?? undefined}
-      trigger={["hover", "click"]}
-      placement="rightTop"
-      open={open}
-      onOpenChange={setOpen}
-      mouseEnterDelay={0.3}
-    >
-      <span style={{ cursor: "pointer", borderBottom: "1px dashed #d9d9d9" }}>
+    <>
+      <Button
+        type="link"
+        size="small"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        style={{ padding: 0, height: "auto", whiteSpace: "normal", textAlign: "left" }}
+        onClick={(event) => { event.stopPropagation(); setOpen(true); }}
+      >
         {children}
-      </span>
-    </Popover>
+      </Button>
+      <Drawer
+        title={
+          <div style={{ overflowWrap: "anywhere" }}>
+            <Typography.Text strong>{bloggerName || "博主资料"}</Typography.Text>
+            <div style={{ marginTop: 8, fontSize: 14, fontWeight: 400, maxHeight: "35vh", overflowY: "auto" }}>
+              <CooperationAccountLinks bloggerId={bloggerId} accounts={accountSnapshot?.accounts} primaryId={accountSnapshot?.primary_account_id} enabled={open} />
+            </div>
+          </div>
+        }
+        placement="right"
+        width="min(720px, 100vw)"
+        open={open}
+        push={false}
+        destroyOnHidden
+        styles={{ body: { minHeight: 0, overflowX: "hidden", overflowWrap: "anywhere" } }}
+        onClick={(event) => event.stopPropagation()}
+        onClose={(event) => { event.stopPropagation(); setOpen(false); }}
+      >
+        {content}
+      </Drawer>
+    </>
   );
 }

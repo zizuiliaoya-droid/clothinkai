@@ -251,14 +251,14 @@ describe("PromotionListPage 主线抽屉", () => {
     vi.mocked(getPromotionColumnPreference).mockResolvedValue({order: [], hidden: ["blogger", "like_count"]});
     const entry = promotion({blogger_nickname: "合作博主甲", blogger_account: "creator-1202", blogger_platform: "小红书"});
     renderPage([entry], {...entry, ui: {...DETAIL_UI, fields: {...DETAIL_UI.fields, cooperation: {state: "read"}}}});
-    expect(await screen.findByText("合作博主甲")).toBeTruthy();
+    expect(await screen.findByText("合作博主甲 · 博主资料")).toBeTruthy();
     await waitFor(() => expect(getPromotionColumnPreference).toHaveBeenCalled());
-    expect(screen.getByRole("button", {name: "博主资料"})).toBeTruthy();
+    expect(screen.getByRole("button", {name: "合作博主甲 · 博主资料"})).toBeTruthy();
     expect(api.getBlogger).not.toHaveBeenCalled();
     expect(screen.getByText("小红书 · creator-1202")).toBeTruthy();
     fireEvent.click(screen.getByText("B1102"));
     await waitFor(() => expect(drawer()).toBeTruthy());
-    expect(await within(drawer()).findByText("合作博主甲")).toBeTruthy();
+    expect(await within(drawer()).findByText("合作博主甲 · 博主资料")).toBeTruthy();
     expect(within(drawer()).getByText("小红书 · creator-1202")).toBeTruthy();
     expect(await within(drawer()).findByRole("link", {name: "打开主页"})).toHaveAttribute("href", "https://example.com/creator-1202");
   });

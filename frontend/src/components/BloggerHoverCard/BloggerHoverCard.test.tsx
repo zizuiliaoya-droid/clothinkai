@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { bloggerCooperationHistory } from "@/features/negotiation/api";
 import { bloggerRetrospectives } from "@/features/promotion/api";
@@ -28,16 +28,26 @@ beforeEach(() => {
 afterEach(() => { cleanup(); clients.splice(0).forEach(client => client.clear()); });
 function show(hideHistoryMetrics = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); clients.push(client);
-  render(<QueryClientProvider client={client}><BloggerHoverCard bloggerId="a" hideHistoryMetrics={hideHistoryMetrics}><button>博主资料</button></BloggerHoverCard></QueryClientProvider>);
+  render(<QueryClientProvider client={client}><BloggerHoverCard bloggerId="a" hideHistoryMetrics={hideHistoryMetrics}>博主资料</BloggerHoverCard></QueryClientProvider>);
 }
 it.each([true, false])("点击展开资料，谈款精简=%s仅影响历史合作指标，不影响作品入口", async hidden => {
-  show(hidden); expect(bloggerCooperationHistory).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "博主资料" }));
+  show(hidden);
+  const trigger = screen.getByRole("button", { name: "博主资料" });
+  fireEvent.mouseEnter(trigger);
+  expect(bloggerCooperationHistory).not.toHaveBeenCalled();
+  expect(bloggerRetrospectives).not.toHaveBeenCalled();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  fireEvent.click(trigger);
   await screen.findByText("TEST-A");
   const table = screen.getByRole("table");
   expect(within(table).queryByRole("columnheader", { name: "点赞" }) !== null).toBe(!hidden);
   expect(within(table).queryByRole("columnheader", { name: "单赞成本" }) !== null).toBe(!hidden);
-  expect(screen.getByText("作品与采集记录")).toBeInTheDocument();
+  expect(within(screen.getByRole("dialog")).getByText("作品与采集记录")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(trigger).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(trigger);
+  expect(await screen.findByText("TEST-A")).toBeInTheDocument();
 });
 it("复盘按具体账号展示快照链接；旧记录说明当前登记来源，缺失不伪造链接", async () => {
   const base = { blogger_id: "a", promotion_id: "p", created_at: "2026-12-03T00:00:00Z" };
