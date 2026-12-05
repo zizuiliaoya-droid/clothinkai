@@ -80,7 +80,7 @@ export function StyleImageThumbnail({ src, fallbackSrc, alt, size = 48, emptyTex
       target="_blank"
       rel="noreferrer"
       aria-label={`查看${alt}原图`}
-      title={usingFallback ? "新图片加载失败，显示上一张主图" : "点击查看原图"}
+      title={usingFallback ? "新图片加载失败，显示保留的旧主图" : "点击查看原图"}
       style={{ ...frameStyle, padding: 0, display: "block" }}
     >
       <img

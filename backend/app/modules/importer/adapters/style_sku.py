@@ -752,8 +752,12 @@ class _Row:
             old_key = obj.main_image_key
             old_url = obj.external_image_url
             if old_key or old_url != values["external_image_url"]:
-                obj.previous_image_key = old_key
-                obj.previous_image_url = old_url or obj.previous_image_url
+                # 固定保留首次替换前的旧图来源。后端不下载外链，无法确认当前
+                # 外链已成功显示；连续 A→B→C 时不能用可能失效的 B 替掉保留的 A。
+                # 两个引用作为同一份回退来源保存，不用后续未验证外链补写空槽。
+                if not obj.previous_image_key and not obj.previous_image_url:
+                    obj.previous_image_key = old_key
+                    obj.previous_image_url = old_url
                 obj.main_image_key = None
                 self.kinds.append(RowKind.UPDATED)
                 self.image = {

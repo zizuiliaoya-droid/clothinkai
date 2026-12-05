@@ -106,6 +106,35 @@ async def test_identical_product_file_returns_original_batch_without_enqueue(env
         assert second.id == first.id and len(uploaded) == 1 and len(queued) == 1
 
 
+@pytest.mark.parametrize("original_source", ["upload", "external"])
+async def test_consecutive_external_images_preserve_retained_fallback(env, original_source):
+    original_url = "https://original.example/a.jpg" if original_source == "external" else None
+    original_key = "original/upload-a.jpg" if original_source == "upload" else None
+    style_id = await env.style("retained", url=original_url)
+    if original_key:
+        await env._exec(
+            "UPDATE style SET main_image_key=:key WHERE id=:id", key=original_key, id=style_id
+        )
+    # 后端只校验URL语法，不抓图；B/C均假定在浏览器加载失败。
+    for next_url in ("https://unavailable.example/b.jpg", "https://unavailable.example/c.jpg"):
+        _, result = await env.run(
+            [
+                {
+                    "款式编码": env.sc("retained"),
+                    "商品编码": env.kc("retained"),
+                    "颜色及规格": "蓝;M",
+                    "图片": next_url,
+                }
+            ],
+            header=HEADERS,
+        )
+        assert result["failed"] == 0
+        style = await env.one("SELECT * FROM style WHERE id=:id", id=style_id)
+        assert style.external_image_url == next_url and style.main_image_key is None
+        assert style.previous_image_key == original_key
+        assert style.previous_image_url == original_url
+
+
 async def test_jst_overwrite_whitelist_first_image_zero_and_cost_preservation(env):
     style_id = await env.style("a", url="https://old.example/a.jpg")
     await env._exec("UPDATE style SET main_image_key='old/upload.jpg' WHERE id=:id", id=style_id)
