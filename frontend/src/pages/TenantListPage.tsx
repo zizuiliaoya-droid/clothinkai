@@ -11,6 +11,7 @@ import { extractErrorMessage } from "@/services/apiClient";
 import { createSupportSession } from "@/features/tenant/supportApi";
 import { useSupportStore } from "@/stores/supportStore";
 import { isPlatformSession } from "@/features/auth/sessionMode";
+import { TenantAdminsDialog, TenantEditDialog } from "@/features/tenant/TenantMaintenanceDialogs";
 
 export function TenantListPage() {
   const user = useAuthStore((state) => state.user);
@@ -25,6 +26,8 @@ function TenantManager({ viewerId }: { viewerId: string }) {
   const client = useQueryClient();
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<TenantItem | null>(null);
+  const [managing, setManaging] = useState<TenantItem | null>(null);
   const [credentials, setCredentials] = useState<TenantCreated | null>(null);
   const [form] = Form.useForm<TenantCreate>();
   const list = useQuery({ queryKey: ["tenants", viewerId, page], queryFn: () => listTenants(page), retry: false });
@@ -63,6 +66,8 @@ function TenantManager({ viewerId }: { viewerId: string }) {
     { title: "状态", dataIndex: "status", render: (status: string) => <Tag color={status === "active" ? "green" : "default"}>{status === "active" ? "启用" : "停用"}</Tag> },
     { title: "创建时间", dataIndex: "created_at", render: (value: string) => value.replace("T", " ").slice(0, 19) },
     { title: "操作", render: (_, row) => <Space wrap>
+      <Button type="link" onClick={() => setEditing(row)}>编辑</Button>
+      <Button type="link" onClick={() => setManaging(row)}>管理员维护</Button>
       <Button type="link" disabled={row.status !== "active" || supportTarget !== null} loading={supportTarget === row.id} onClick={() => void inspectTenant(row)}>只读排查</Button>
       <Typography.Link href={`/login?tenant=${encodeURIComponent(row.code)}`} target="_blank" rel="noopener noreferrer">登录链接</Typography.Link>
       {row.code === "default" ? <Typography.Text type="secondary">原客户，暂不支持停用</Typography.Text> :
@@ -73,13 +78,15 @@ function TenantManager({ viewerId }: { viewerId: string }) {
   ];
   function closeCredentials() { setCredentials(null); create.reset(); }
   return <Card title={<Typography.Title level={4} style={{ margin: 0 }}>租户管理</Typography.Title>} extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => { create.reset(); form.resetFields(); setOpen(true); }}>新增租户</Button>}>
-    <Typography.Paragraph type="secondary">每个租户拥有独立账号和业务数据。开户后把登录链接、租户代码与初始账号私密交付给客户。</Typography.Paragraph>
+    <Typography.Paragraph type="secondary">每个租户拥有独立账号和业务数据。可编辑租户信息、重置客户管理员密码或解锁账号；临时密码请私密交付。</Typography.Paragraph>
     {list.isError && <Alert type="error" showIcon message={extractErrorMessage(list.error, "租户列表加载失败")} action={<Button onClick={() => void list.refetch()}>重试</Button>} style={{ marginBottom: 16 }} />}
-    <Table rowKey="id" columns={columns} dataSource={list.data?.items ?? []} loading={list.isLoading} pagination={{ current: page, pageSize: 20, total: list.data?.meta.total ?? 0, onChange: setPage, showTotal: (total) => `共 ${total} 个租户` }} />
+    <Table rowKey="id" columns={columns} dataSource={list.data?.items ?? []} loading={list.isLoading} scroll={{ x: 1000 }} pagination={{ current: page, pageSize: 20, total: list.data?.meta.total ?? 0, onChange: setPage, showTotal: (total) => `共 ${total} 个租户` }} />
+    {editing && <TenantEditDialog key={editing.id} tenant={editing} viewerId={viewerId} onClose={() => setEditing(null)} />}
+    {managing && <TenantAdminsDialog key={managing.id} tenant={managing} viewerId={viewerId} onClose={() => setManaging(null)} />}
     <Modal title="新增租户" open={open} onCancel={() => { if (!create.isPending) { setOpen(false); create.reset(); } }} onOk={() => form.submit()} okText="创建租户" cancelText="取消" confirmLoading={create.isPending} destroyOnHidden>
       <Form form={form} layout="vertical" initialValues={{ admin_username: "admin" }} onFinish={(values) => create.mutate(values)} disabled={create.isPending}>
         <Form.Item name="name" label="租户名称" rules={[{ required: true, whitespace: true, max: 128, message: "请输入租户名称（最多128字）" }]}><Input placeholder="例如：客户 A" /></Form.Item>
-        <Form.Item name="code" label="租户代码" extra="登录时使用，创建后不能在页面修改。" normalize={(value: string) => value.trim()} rules={[{ required: true, max: 64, pattern: /^[a-zA-Z0-9_-]+$/, message: "请输入1-64位字母、数字、下划线或短横线" }]}><Input placeholder="例如：customer-a" /></Form.Item>
+        <Form.Item name="code" label="租户代码" extra="登录时使用；后续修改代码后，需将新登录链接交给客户。" normalize={(value: string) => value.trim()} rules={[{ required: true, max: 64, pattern: /^[a-zA-Z0-9_-]+$/, message: "请输入1-64位字母、数字、下划线或短横线" }]}><Input placeholder="例如：customer-a" /></Form.Item>
         <Form.Item name="admin_username" label="初始管理员账号" normalize={(value: string) => value.trim()} rules={[{ required: true, min: 3, max: 64, pattern: /^[a-zA-Z0-9_.-]+$/, message: "请输入3-64位字母、数字、下划线、点或短横线" }]}><Input /></Form.Item>
         {create.isError && <Alert type="error" showIcon message={extractErrorMessage(create.error, "开户失败，请核对租户代码是否已存在")} />}
       </Form>

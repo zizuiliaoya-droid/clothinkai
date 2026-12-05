@@ -56,6 +56,16 @@ def signed(payload=None, *, secret=None):
         ("POST", "/api/auth/refresh"),
         ("POST", "/api/platform/support-sessions"),
         ("POST", "/api/tenants"),
+        ("PUT", "/api/tenants/00000000-0000-0000-0000-000000000001"),
+        ("GET", "/api/tenants/00000000-0000-0000-0000-000000000001/admins"),
+        (
+            "POST",
+            "/api/tenants/00000000-0000-0000-0000-000000000001/admins/00000000-0000-0000-0000-000000000002/reset-password",
+        ),
+        (
+            "POST",
+            "/api/tenants/00000000-0000-0000-0000-000000000001/admins/00000000-0000-0000-0000-000000000002/unlock",
+        ),
         ("POST", "/api/attachments/upload-init"),
         ("GET", "/api/credentials"),
         ("GET", "/api/collect/worker-token"),

@@ -17,10 +17,13 @@ from app.modules.auth.models import Role, Tenant, User, UserRole
 from app.modules.auth.schemas import USERNAME_PATTERN
 
 
-class TenantOnboarding(BaseModel):
+class TenantDetails(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     code: str = Field(min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
     name: str = Field(min_length=1, max_length=128)
+
+
+class TenantOnboarding(TenantDetails):
     admin_username: str = Field(default="admin", min_length=3, max_length=64)
 
     @field_validator("admin_username")
