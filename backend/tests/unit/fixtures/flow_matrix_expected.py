@@ -522,6 +522,7 @@ def _expand(
 # 谈款：(行类型, 行键) → {阶段标签: 5 个字 PR/主管/管理员/财务/运营}；没列到的格全是「隐」
 _ALL_READ = "读读读读读"
 _NEG_ROWS: dict[tuple[str, str], dict[str, str]] = {
+    ("action", "cancel"): {"审核驳回": "改改改隐隐"},
     ("field", "basic"): {
         "草稿": "改隐隐隐隐",
         "主管待审": _ALL_READ,

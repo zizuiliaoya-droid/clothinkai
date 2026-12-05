@@ -39,10 +39,10 @@ export function WaybillFillModal({ target, couriers, onClose }: WaybillFillModal
       if (!target) throw new Error("没有选中的单");
       return updateWarehouseWaybill(
         target.id,
-        waybillPayload(
+        {expected_conditions_changed_at: target.conditions_changed_at ?? null, ...waybillPayload(
           { courier: values.courier ?? "", waybill: values.waybill, shipped_at: values.shipped_at },
           { status: target.ship_status, shippedAtTouched: form.isFieldTouched("shipped_at") }
-        )
+        )}
       );
     },
     onSuccess: () => {

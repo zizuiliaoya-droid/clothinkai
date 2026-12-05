@@ -62,6 +62,7 @@ KINDS: tuple[str, ...] = ("negotiation", "promotion", "warehouse", "settlement",
 ACTION_KEYS: dict[str, tuple[str, ...]] = {
     "negotiation": (
         "edit",
+        "cancel",
         "submit",
         "manager_review",
         "final_review",

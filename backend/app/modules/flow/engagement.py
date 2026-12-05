@@ -212,7 +212,9 @@ class LineEngagementService:
         assert state is not None
         return state
 
-    async def notify_comment(self, event: LineEvent, author: User) -> None:
+    async def notify_comment(
+        self, event: LineEvent, author: User, *, content: str = "有新留言"
+    ) -> None:
         from app.modules.flow.timeline import LineEventService
 
         users = (
@@ -260,7 +262,7 @@ class LineEngagementService:
                     tenant_id=author.tenant_id,
                     user_id=user.id,
                     type="line_comment",
-                    content="有新留言",
+                    content=content,
                     link=link,
                     line_id=event.line_id,
                     event_seq=event.seq,

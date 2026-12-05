@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from "react";
-import { Button, Card, Input, Result, Segmented, Table, Tag, Typography, message, theme } from "antd";
+import { Button, Card, Input, Result, Segmented, Space, Table, Tag, Typography, message, theme } from "antd";
 import { DownloadOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import type { ColumnsType } from "antd/es/table";
@@ -77,6 +77,11 @@ export function WarehousePage() {
 
   const columns: ColumnsType<WarehouseShipmentRow> = [
     { title: "内部编码", dataIndex: "internal_code", width: 140, fixed: "left" },
+    {title: "合作条件", key: "conditions", width: 170, render: (_, r) => <Space direction="vertical" size={2}>
+      <span>{r.cooperation_mode ?? "—"}</span>
+      {r.conditions_changed_at && <Tag color="orange">方案已调整，请按最新条件发货</Tag>}
+      {r.conditions_pending && <Tag color="red">待主管确认 · 暂停发货</Tag>}
+    </Space>},
     { title: "货号", dataIndex: "style_code", width: 110 },
     {
       // 品名 = 商品简称，没填回落建单快照（7a-8）；悬停看全称

@@ -1,3 +1,4 @@
+import {CooperationConditionsLoader} from "@/features/negotiation/components/CooperationConditions";
 import { useReadOnlySupport } from "@/stores/supportStore";
 // 主线抽屉（流程线设计 6.6、8.1）：头信息 + 「下一步」+ 时间线 + 可选页签 + 留言框。推广列表、谈款页、结款页共用。
 // - 打开时拉一次时间线；抽屉里做了任何动作后由调用方 invalidate lineEventsKey(lineId) 重新拉，不做推送
@@ -89,6 +90,7 @@ export function LineDrawer({
         <Typography.Text>{LINE_NOT_FOUND_TEXT}</Typography.Text>
       ) : (
         <Space direction="vertical" size={16} style={{ width: "100%" }}>
+          {(promo || neg) && <CooperationConditionsLoader key={promo?.id ?? neg!.id} kind={promo ? "promotion" : "negotiation"} id={promo?.id ?? neg!.id} />}
           <LineTimeline data={data} />
           {displayed && !readOnly && data.line_id === lineId && <CommentReadTracker key={lineId} lineId={lineId} data={data} />}
           {tabs && tabs.length > 0 && <Tabs items={tabs} defaultActiveKey={defaultTab} />}

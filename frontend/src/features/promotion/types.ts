@@ -123,6 +123,13 @@ export type UrgeStatus =
  * 字段可见性由后端字段级权限矩阵过滤，当前角色无权查看时返回 null。
  */
 export interface Promotion {
+  can_adjust_conditions?: boolean;
+  can_confirm_conditions?: boolean;
+  approved_conditions?: {cooperation_mode: string; quote_amount: string} | null;
+  pending_conditions?: {cooperation_mode: string; quote_amount: string; reason: string} | null;
+  conditions_changed_at?: string | null;
+  repeat_reason?: string | null;
+
   account_snapshot?: AccountSnapshot | null;
   fulfillment?: AccountFulfillment | null;
   comment_state?: import("@/features/flow/engagement").CommentState | null;
@@ -284,6 +291,7 @@ export interface PromotionDuplicateWarning {
 }
 
 export interface PromotionCreate {
+  repeat_reason?: string | null;
   content_category?: string | null;
   style_id: string;
   sku_id?: string | null;

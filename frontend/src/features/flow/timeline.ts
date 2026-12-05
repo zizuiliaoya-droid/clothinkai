@@ -81,6 +81,7 @@ export const EVENT_LABELS: Record<string, string> = {
   "negotiation.submitted": "提交谈款审核",
   "negotiation.manager_approved": "主管审核通过谈款",
   "negotiation.manager_rejected": "主管驳回谈款",
+  "cooperation.conditions_changed": "调整合作方案",
   "negotiation.cancelled": "谈款逾期自动取消",
   "negotiation.final_approved": "老板审核通过谈款",
   "negotiation.final_returned": "老板退回谈款",
@@ -167,6 +168,7 @@ export function attachmentAlt(eventType: string): string {
 
 /** 显示白名单：键 → 中文名。不在表里的键不显示。 */
 const KEY_LABELS: Record<string, string> = {
+  cost_snapshot: "样品成本",
   quote_amount: "博主服务费",
   payable: "应付金额",
   freight_amount: "运费付款金额",
@@ -220,7 +222,7 @@ const KEY_LABELS: Record<string, string> = {
 
 /** 存 id 的键：只说「改了」，不显示值。 */
 const ID_KEYS = new Set(["blogger_id", "style_id", "goods_main_id", "goods_items", "sku_id", "source_extra"]);
-const MONEY_KEYS = new Set(["quote_amount", "payable", "freight_amount", "return_shipping_fee"]);
+const MONEY_KEYS = new Set(["cost_snapshot", "quote_amount", "payable", "freight_amount", "return_shipping_fee"]);
 const ITEMS_KEYS = new Set(["items", "items_before", "items_after"]);
 const TIME_KEYS = new Set(["shipped_at"]);
 const SYSTEM_LABELS: Record<string, string> = { urge_scan: "自动催发扫描", import: "导入" };

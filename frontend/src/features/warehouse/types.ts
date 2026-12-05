@@ -16,6 +16,9 @@ export interface WarehouseShipmentItem {
 }
 
 export interface WarehouseShipmentRow {
+  cooperation_mode?: string | null;
+  conditions_changed_at?: string | null;
+  conditions_pending?: boolean;
   id: string;
   internal_code: string;
   /** 货号（款式编码，7a 的 D13 保留）。 */
@@ -62,6 +65,7 @@ export interface WarehouseShipmentFilters {
 
 /** 回填 / 改快递信息。shipped_at 不传 = 服务器的现在；传就要带时区（ISO 字符串）。 */
 export interface WarehouseWaybillRequest {
+  expected_conditions_changed_at?: string | null;
   courier: string;
   waybill: string;
   shipped_at?: string;

@@ -278,6 +278,7 @@ NEGOTIATION_MATRIX = Matrix(
     kind="negotiation",
     stages=NEGOTIATION_STAGES,
     rows=(
+        Row("cancel", "action", {_REJECTED: Cell(edit=(_SEE, _WRITE, _OWNER_OR_REVIEWER))}),
         Row("edit", "action", _edit),
         Row("submit", "action", _submit),
         Row("manager_review", "action", _manager_review),

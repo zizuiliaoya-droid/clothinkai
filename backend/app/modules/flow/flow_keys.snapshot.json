@@ -9,6 +9,7 @@
   "ACTION_KEYS": {
     "negotiation": [
       "edit",
+      "cancel",
       "submit",
       "manager_review",
       "final_review",
@@ -172,6 +173,7 @@
     "negotiation.finalized": "negotiation",
     "negotiation.reassigned": "negotiation",
     "negotiation.cancelled": "negotiation",
+    "cooperation.conditions_changed": "negotiation",
     "line.comment": "comment",
     "promotion.created": "promotion",
     "promotion.imported": "promotion",

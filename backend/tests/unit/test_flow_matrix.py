@@ -348,7 +348,7 @@ def _ui(who: str | FlowActor, label: str, **override: Any) -> mx.UiState:
 def test_key_constants_counts_and_unique() -> None:
     counts = {k: (len(ACTION_KEYS[k]), len(PAGE_ACTION_KEYS[k]), len(FIELD_KEYS[k])) for k in KINDS}
     assert counts == {
-        "negotiation": (8, 1, 8),
+        "negotiation": (9, 1, 8),
         "promotion": (20, 2, 20),
         "warehouse": (1, 1, 0),
         "settlement": (5, 1, 0),

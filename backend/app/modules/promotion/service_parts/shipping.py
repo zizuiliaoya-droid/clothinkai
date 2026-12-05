@@ -317,6 +317,9 @@ class PromotionShippingMixin(PromotionServiceBase):
         )
         actions = ui_for(actor, doc).actions
         return WarehouseShipmentRow(
+            cooperation_mode=record.cooperation_mode,
+            conditions_changed_at=record.conditions_changed_at,
+            conditions_pending=record.conditions_pending,
             id=record.id,
             internal_code=record.internal_code,
             style_code=record.style_code,
@@ -446,6 +449,23 @@ class PromotionShippingMixin(PromotionServiceBase):
             stage=stage, pr_id=promotion.pr_id, ship_status=promotion.ship_status
         )
         require(actor, doc, "ship_fill")
+        if promotion.pending_conditions:
+            from app.core.exceptions import AppException
+
+            raise AppException(
+                "合作方案待主管确认，暂不能确认发货", code="CONDITIONS_PENDING", status_code=409
+            )
+        if (
+            promotion.ship_status == "待打单"
+            and promotion.conditions_changed_at != payload.expected_conditions_changed_at
+        ):
+            from app.core.exceptions import AppException
+
+            raise AppException(
+                "合作方案已更新，请刷新仓库单核对最新条件后发货",
+                code="CONDITIONS_CONFLICT",
+                status_code=409,
+            )
         now = _utcnow()
         shipped_at = payload.shipped_at or now
         if shipped_at > now:

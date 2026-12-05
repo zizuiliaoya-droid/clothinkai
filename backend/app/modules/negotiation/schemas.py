@@ -27,6 +27,7 @@ _QuoteField = Annotated[
 
 
 class NegotiationCreate(BaseModel):
+    repeat_reason: str | None = Field(default=None, min_length=1, max_length=1000)
     """新建谈款单（落草稿）。"""
 
     model_config = ConfigDict(str_strip_whitespace=True)
@@ -56,7 +57,21 @@ class NegotiationCreate(BaseModel):
     传了款式集合要与成员完全相同，``sku_id`` 可空（提交审核不拦，推送仓库前补齐）。"""
 
 
+class NegotiationCancelRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    reason: str | None = Field(default=None, max_length=1000)
+
+
+class CooperationConditionsRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    cooperation_mode: CooperationMode
+    quote_amount: _QuoteField
+    reason: str = Field(min_length=1, max_length=1000)
+    confirm_pending: bool = False
+
+
 class NegotiationUpdate(BaseModel):
+    repeat_reason: str | None = Field(default=None, min_length=1, max_length=1000)
     """编辑（N2）：只在草稿 / 老板退回、本人；改完状态不变，重提走提交。"""
 
     model_config = ConfigDict(str_strip_whitespace=True)
@@ -79,6 +94,7 @@ class NegotiationUpdate(BaseModel):
 
 
 class NegotiationSelectionUpdate(BaseModel):
+    repeat_reason: str | None = Field(default=None, min_length=1, max_length=1000)
     """审批后只补原先未选的商品，不允许携带费用、账号或合作模式变更。"""
 
     model_config = ConfigDict(extra="forbid")
@@ -208,6 +224,12 @@ class ReceiverSuggestion(BaseModel):
 
 
 class NegotiationResponse(BaseModel):
+    can_adjust_conditions: bool = False
+    can_confirm_conditions: bool = False
+    repeat_reason: str | None = None
+    approved_conditions: dict[str, Any] | None = None
+    pending_conditions: dict[str, Any] | None = None
+    conditions_changed_at: datetime | None = None
     cooperation_label: str | None = None
     account_snapshot: AccountSnapshot | None = None
     model_config = ConfigDict(from_attributes=True)

@@ -1107,6 +1107,11 @@ class PromotionServiceBase:
             freights=freights,
         )
         ui = ui_for(actor, doc).to_dict(view=view)
+        if promotion.ship_status in ("待发货", "待打单"):
+            if "quote_amount" in ui.get("fields", {}):
+                ui["fields"]["quote_amount"] = {"state": "read", "hint": "请使用调整合作方案"}
+            if "edits" in ui:
+                ui["edits"] = [key for key in ui["edits"] if key != "quote_amount"]
         if platform_posts is None:
             from app.modules.promotion.platform_posts import posts_by_promotion
 
@@ -1144,7 +1149,15 @@ class PromotionServiceBase:
         if pushed_by is not None and user_names is None:
             user_names = await self._repo.user_names([pushed_by])
 
+        from app.modules.negotiation.conditions import can_adjust, is_manager
+
         return PromotionResponse(
+            can_adjust_conditions=can_adjust(promotion, actor),
+            can_confirm_conditions=can_adjust(promotion, actor) and is_manager(actor),
+            repeat_reason=promotion.repeat_reason,
+            approved_conditions=promotion.approved_conditions if can_see_quote else None,
+            pending_conditions=promotion.pending_conditions if can_see_quote else None,
+            conditions_changed_at=promotion.conditions_changed_at,
             id=promotion.id,
             internal_code=promotion.internal_code,
             style_id=promotion.style_id,

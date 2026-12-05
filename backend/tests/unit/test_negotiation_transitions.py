@@ -61,7 +61,7 @@ STATES = (
 ALLOWED: dict[str, set[str]] = {
     "草稿": {"edit", "submit", "comment"},
     "主管待审": {"manager_review", "comment"},
-    "审核驳回": {"edit", "submit", "comment"},
+    "审核驳回": {"edit", "submit", "cancel", "comment"},
     "待老板审核": {"final_review", "comment"},
     "老板退回": {"edit", "submit", "comment"},
     "待补收货地址": {"receiver_save", "receiver_confirm", "comment"},
@@ -72,6 +72,7 @@ ALLOWED: dict[str, set[str]] = {
 # 每个动作的执行人（默认角色下）
 EXECUTOR: dict[str, FlowActor] = {
     "edit": PR,
+    "cancel": PR,
     "submit": PR,
     "copy": PR,
     "manager_review": MANAGER,
@@ -150,7 +151,7 @@ def test_state_machine_before_rules_and_gates() -> None:
 
 def test_rejected_resubmits_original_and_never_copies() -> None:
     doc = _doc("审核驳回")
-    assert doc.allowed_actions() == frozenset({"edit", "submit", "comment"})
+    assert doc.allowed_actions() == frozenset({"edit", "submit", "cancel", "comment"})
     for action in ("edit", "submit"):
         require(PR, doc, action)
     with pytest.raises(AppException) as exc:

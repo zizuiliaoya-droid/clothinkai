@@ -27,6 +27,7 @@ export function flowErrorOutcome(err: unknown): FlowErrorOutcome {
 
   const resp = (err as ErrorShape | null | undefined)?.response;
   const code = resp?.data?.code;
+  if (typeof code === "string" && (code.startsWith("COOPERATION_") || code.startsWith("CONDITIONS_"))) return {kind: "message", text: extractErrorMessage(err), refresh: code === "CONDITIONS_CONFLICT"};
   if (resp?.status === 409) return { kind: "message", text: CONFLICT_REFRESH_TEXT, refresh: true };
   if (code === "PERMISSION_DENIED") {
     return { kind: "message", text: PERMISSION_REFRESH_TEXT, refresh: true };

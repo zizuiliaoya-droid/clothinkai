@@ -43,6 +43,8 @@ def creation_request_hash(payload: NegotiationCreate, group_id: UUID) -> str:
     """只摘要规范化请求，不读取会变化的博主、商品或组合价格。"""
     normalized = payload.model_dump(mode="json")
     # 078 新增标记；普通单保持旧摘要，升级前保存的行键仍可安全重试。
+    if payload.repeat_reason is None:
+        normalized.pop("repeat_reason")
     if not payload.selection_pending:
         normalized.pop("selection_pending")
     if payload.sales_platform_product_id is None:
@@ -133,6 +135,9 @@ class BulkNegotiationService:
                 status="skipped" if skipped else "failed",
                 code=exc.code,
                 message=exc.message,
+                existing_cooperation=exc.details
+                if exc.code in {"COOPERATION_DUPLICATE", "COOPERATION_REPEAT_REQUIRED"}
+                else None,
             )
         except Exception:
             await self.session.rollback()
@@ -181,6 +186,13 @@ class BulkNegotiationService:
                 user,
                 creation_identity=CreationIdentity(key, group_id, digest),
             )
+        except AppException as exc:
+            if exc.code != "COOPERATION_DUPLICATE":
+                raise
+            existing = await self._existing(user, key)
+            if existing is None:
+                raise
+            return await self._replay(user, key, existing, digest)
         except IntegrityError as exc:
             await self.session.rollback()
             if CREATE_KEY_CONSTRAINT not in str(exc):

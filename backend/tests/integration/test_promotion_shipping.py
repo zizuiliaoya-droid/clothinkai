@@ -2459,7 +2459,7 @@ class TestCreateNeedShipping:
             flow_users.pr_manager,
             "POST",
             "/api/promotions/",
-            {**body, "need_shipping": True},
+            {**body, "style_id": str((await product_factory.style()).id), "need_shipping": True},
         )
         assert checked.status_code == 201, checked.text
         assert checked.json()["ship_status"] == "待发货"

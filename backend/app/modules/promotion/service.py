@@ -237,6 +237,20 @@ class PromotionService(
             payload, user, check_write=not reviewed_negotiation_copy
         )
 
+        from app.modules.negotiation.cooperation_guard import check_cooperation
+
+        await check_cooperation(
+            self._session,
+            tenant_id=user.tenant_id,
+            pr_id=user.id,
+            blogger_id=payload.blogger_id,
+            style_id=payload.style_id,
+            goods_main_id=goods_main_id,
+            viewer_id=actor_id or user.id,
+            exclude_negotiation_id=negotiation_id,
+            repeat_reason=payload.repeat_reason,
+        )
+
         # 3. 取 tenant_code 用于 internal_code 前缀
         tenant_code = await self._get_tenant_code(user.tenant_id)
 
@@ -309,6 +323,11 @@ class PromotionService(
             style_short_name_snapshot=style_short_name,
             quote_amount=quote_amount,
             account_snapshot=account_snapshot,
+            repeat_reason=payload.repeat_reason,
+            approved_conditions={
+                "cooperation_mode": payload.cooperation_mode.value,
+                "quote_amount": str(quote_amount),
+            },
             cost_snapshot=cost_snapshot,
             cooperation_mode=payload.cooperation_mode.value,
             return_shipping_fee=payload.return_shipping_fee,
@@ -465,6 +484,18 @@ class PromotionService(
             ensure_patch_allowed(
                 await self._flow_actor(user), await self._promotion_doc(promotion), managed
             )
+        if (
+            promotion.ship_status in ("待发货", "待打单")
+            and payload.quote_amount is not None
+            and payload.quote_amount != promotion.quote_amount
+        ):
+            from app.core.exceptions import AppException
+
+            raise AppException(
+                "发货前的服务费请通过“调整合作方案”修改，以同步审批条件",
+                code="CONDITIONS_REQUIRED",
+                status_code=409,
+            )
         # 停用门（收尾 L3）：与 DELETE 同一道，矩阵之后判
         if "is_active" in managed and payload.is_active is False and promotion.is_active:
             await self._ensure_no_settlement_in_progress(promotion)
@@ -541,6 +572,30 @@ class PromotionService(
             "goods_main_id" in payload.model_fields_set
             and payload.goods_main_id != promotion.goods_main_id
         )
+        if goods_changed and promotion.pr_id is not None:
+            from sqlalchemy import select
+
+            from app.modules.negotiation.cooperation_guard import check_cooperation
+            from app.modules.negotiation.models import Negotiation
+
+            linked_negotiation = await self._session.scalar(
+                select(Negotiation.id).where(
+                    Negotiation.promotion_id == promotion.id,
+                    Negotiation.tenant_id == user.tenant_id,
+                )
+            )
+            await check_cooperation(
+                self._session,
+                tenant_id=user.tenant_id,
+                pr_id=promotion.pr_id,
+                blogger_id=promotion.blogger_id,
+                style_id=promotion.style_id,
+                goods_main_id=payload.goods_main_id,
+                viewer_id=user.id,
+                exclude_negotiation_id=linked_negotiation,
+                exclude_promotion_id=promotion.id,
+                repeat_reason=promotion.repeat_reason,
+            )
         if goods_changed or "sales_platform_product_id" in payload.model_fields_set:
             selected_sales_id = await resolve_sales_link(
                 self._session,

@@ -17,7 +17,7 @@ export interface CreateDraftRow {
   preparationError?: string;
 }
 export function draftValues(payload: NegotiationCreate): NegotiationFormValues {
-  return {...payload, scheduled_publish_date: payload.scheduled_publish_date ? dayjs(payload.scheduled_publish_date) : null,
+  return {...payload, repeat_cooperation: !!payload.repeat_reason, scheduled_publish_date: payload.scheduled_publish_date ? dayjs(payload.scheduled_publish_date) : null,
     quote_amount: payload.quote_amount == null ? null : Number(payload.quote_amount),
     items: Object.fromEntries((payload.items ?? []).filter(i => i.sku_id).map(i => [i.style_id, i.sku_id!]))};
 }

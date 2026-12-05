@@ -58,6 +58,7 @@ from app.modules.flow.matrix import (
 )
 from app.modules.metric_config.service import PlatformMetricSettingService
 from app.modules.negotiation.bulk_schemas import CreationIdentity
+from app.modules.negotiation.cooperation_guard import check_cooperation
 from app.modules.negotiation.enums import (
     NegotiationFinalReviewAction,
     NegotiationReviewAction,
@@ -399,6 +400,8 @@ class NegotiationService:
         data["account_snapshot"] = visible_snapshot(row.get("account_snapshot"), ctx)
         if not can_read_field("promotion", "quote_amount", ctx):
             data["quote_amount"] = None
+            data["approved_conditions"] = None
+            data["pending_conditions"] = None
         for field in RECEIVER_FIELDS:
             if not can_read_field("promotion", field, ctx):
                 data[field] = None
@@ -413,6 +416,11 @@ class NegotiationService:
             data["overdue_hours"] = int(waited.total_seconds() // 3600)
         data["items"] = _item_responses(views)
         data["ui"] = state.to_dict(view=view)
+        from app.modules.negotiation.conditions import can_adjust, is_manager
+
+        condition_row = Negotiation(**{key: row[key] for key in ("pr_id", "status")})
+        data["can_adjust_conditions"] = can_adjust(condition_row, actor)
+        data["can_confirm_conditions"] = data["can_adjust_conditions"] and is_manager(actor)
         if row["status"] == NegotiationStatus.REJECTED.value and rejection_expired(
             row.get("reviewed_at"), row["updated_at"], now
         ):
@@ -569,6 +577,7 @@ class NegotiationService:
         self, negotiation_id: UUID, user: User
     ) -> tuple[FlowActor, Negotiation, builtins.list[NegotiationItemView], builtins.list[UUID]]:
         """写动作的第一步：取单，看不到（别人的草稿、没有看全部时别人的单）→ 404；连同明细与成员（组快照用）。"""
+        await self._lock_delivery(negotiation_id, user)
         actor = await self._flow_actor(user)
         negotiation = await self._repo.get_by_id(negotiation_id)
         if (
@@ -638,6 +647,15 @@ class NegotiationService:
             payload.quote_amount,
             barter=payload.cooperation_mode is CooperationMode.BARTER,
         )
+        await check_cooperation(
+            self._session,
+            tenant_id=user.tenant_id,
+            pr_id=user.id,
+            blogger_id=payload.blogger_id,
+            style_id=payload.style_id,
+            goods_main_id=goods_main_id,
+            repeat_reason=payload.repeat_reason,
+        )
         # line_id 显式发号：同一事务马上要写事件，不等库默认值回读（6.2）
         negotiation = Negotiation(
             tenant_id=user.tenant_id,
@@ -656,6 +674,7 @@ class NegotiationService:
             ),
             scheduled_publish_date=payload.scheduled_publish_date,
             quote_amount=quote,
+            repeat_reason=payload.repeat_reason,
             account_snapshot=snapshot,
             remark=payload.remark,
             status=NegotiationStatus.DRAFT.value,
@@ -838,6 +857,21 @@ class NegotiationService:
         if "remark" in fields:
             values["remark"] = payload.remark
 
+        repeat_reason = (
+            payload.repeat_reason if "repeat_reason" in fields else negotiation.repeat_reason
+        )
+        values["repeat_reason"] = repeat_reason
+        await check_cooperation(
+            self._session,
+            tenant_id=user.tenant_id,
+            pr_id=negotiation.pr_id,
+            blogger_id=blogger_id,
+            style_id=style_id,
+            goods_main_id=goods_main_id,
+            viewer_id=user.id,
+            exclude_negotiation_id=negotiation.id,
+            repeat_reason=repeat_reason,
+        )
         before = {"cooperation_mode": negotiation.cooperation_mode, "status": negotiation.status}
         if (
             negotiation.status == NegotiationStatus.REJECTED.value
@@ -919,6 +953,28 @@ class NegotiationService:
                 return dict(snapshot) if isinstance(snapshot, Mapping) else None
         return None
 
+    async def cancel_rejected(
+        self, negotiation_id: UUID, reason: str | None, user: User
+    ) -> NegotiationResponse:
+        actor, negotiation, views, members = await self._load_for_action(negotiation_id, user)
+        require(
+            actor,
+            build_negotiation_doc(negotiation, items_complete=_items_complete(views, members)),
+            "cancel",
+        )
+        await self._preserve_legacy_rejection(negotiation)
+        return await self._decide(
+            negotiation,
+            user=user,
+            from_status=NegotiationStatus.REJECTED.value,
+            to_status=NegotiationStatus.CANCELLED.value,
+            values={},
+            event_type=LineEventType.NEGOTIATION_CANCELLED,
+            opinion=("PR 主动取消" if user.id == negotiation.pr_id else "主管代办取消")
+            + (f"：{reason}" if reason else ""),
+            audit_action="negotiation.cancel.manual",
+        )
+
     async def submit(self, negotiation_id: UUID, user: User) -> NegotiationResponse:
         """N3：草稿 / 老板退回 → 主管待审，本人；★¹ 缺项一次全报（``FLOW_GATE_MISSING``）。
 
@@ -930,8 +986,19 @@ class NegotiationService:
             build_negotiation_doc(negotiation, items_complete=_items_complete(views, members)),
             "submit",
         )
-        from_status = negotiation.status
         rejection_cutoff = self._rejection_cutoff(negotiation)
+        await check_cooperation(
+            self._session,
+            tenant_id=user.tenant_id,
+            pr_id=negotiation.pr_id,
+            blogger_id=negotiation.blogger_id,
+            style_id=negotiation.style_id,
+            goods_main_id=negotiation.goods_main_id,
+            viewer_id=user.id,
+            exclude_negotiation_id=negotiation.id,
+            repeat_reason=negotiation.repeat_reason,
+        )
+        from_status = negotiation.status
         await self._preserve_legacy_rejection(negotiation)
         tenant_id, line_id = negotiation.tenant_id, negotiation.line_id
         blogger_id = negotiation.blogger_id
@@ -1022,6 +1089,11 @@ class NegotiationService:
         audit_action: str,
     ) -> NegotiationResponse:
         """两级审核落库：条件 UPDATE（0 行 → 409）→ 同事务写事件（意见进 ``note``）与审计 → 提交。"""
+        if event_type is LineEventType.NEGOTIATION_FINAL_APPROVED:
+            values["approved_conditions"] = {
+                "cooperation_mode": negotiation.cooperation_mode,
+                "quote_amount": str(negotiation.quote_amount),
+            }
         negotiation_id = negotiation.id
         tenant_id, line_id = negotiation.tenant_id, negotiation.line_id
         updated = await self._repo.update_state(
@@ -1042,6 +1114,18 @@ class NegotiationService:
             from_state=from_status,
             to_state=to_status,
             note=opinion,
+            payload={
+                "snapshot": {
+                    "cooperation_mode": updated.cooperation_mode,
+                    "quote_amount": str(updated.quote_amount),
+                }
+            }
+            if event_type
+            in (
+                LineEventType.NEGOTIATION_MANAGER_APPROVED,
+                LineEventType.NEGOTIATION_FINAL_APPROVED,
+            )
+            else None,
         )
         await self._audit.log(
             action=audit_action,
@@ -1209,6 +1293,19 @@ class NegotiationService:
                 else payload.items
             ),
         )
+        repeat_reason = payload.repeat_reason or negotiation.repeat_reason
+        await check_cooperation(
+            self._session,
+            tenant_id=user.tenant_id,
+            pr_id=negotiation.pr_id,
+            blogger_id=negotiation.blogger_id,
+            style_id=payload.style_id,
+            goods_main_id=goods_main_id,
+            viewer_id=user.id,
+            exclude_negotiation_id=negotiation.id,
+            repeat_reason=repeat_reason,
+        )
+        negotiation.repeat_reason = repeat_reason
         updated = await self._repo.update_state(
             negotiation_id=negotiation_id,
             tenant_id=user.tenant_id,
@@ -1343,6 +1440,8 @@ class NegotiationService:
             )
             actor, negotiation, views, members = await self._load_for_action(negotiation_id, user)
             doc = build_negotiation_doc(negotiation, items_complete=_items_complete(views, members))
+        if negotiation.pending_conditions:
+            raise NegotiationStateConflictError("合作方案待主管确认，请确认后再生成推广")
         if negotiation.quote_amount is None:
             raise ValidationError("请先补齐服务费后提交审核")
         self._require_receiver_write(actor, RECEIVER_FIELDS)
@@ -1378,6 +1477,7 @@ class NegotiationService:
                     platform=negotiation.platform,
                     scheduled_publish_date=negotiation.scheduled_publish_date,
                     quote_amount=negotiation.quote_amount,
+                    repeat_reason=negotiation.repeat_reason,
                     remark=negotiation.remark,
                     receiver_name=name,
                     receiver_phone=phone,
@@ -1403,6 +1503,12 @@ class NegotiationService:
                 ) from exc
             raise
         promotion_id = promotion.id
+        from app.modules.promotion.models import Promotion
+
+        created_promotion = await self._session.get(Promotion, promotion_id)
+        assert created_promotion is not None
+        created_promotion.approved_conditions = negotiation.approved_conditions
+        created_promotion.pending_conditions = negotiation.pending_conditions
         updated = await self._repo.update_state(
             negotiation_id=negotiation_id,
             tenant_id=tenant_id,
@@ -1496,6 +1602,14 @@ class NegotiationService:
             snapshot,
             source.quote_amount,
             barter=source.cooperation_mode == CooperationMode.BARTER.value,
+        )
+        await check_cooperation(
+            self._session,
+            tenant_id=user.tenant_id,
+            pr_id=user.id,
+            blogger_id=source.blogger_id,
+            style_id=source.style_id,
+            goods_main_id=source.goods_main_id,
         )
         tenant_id, source_line = source.tenant_id, source.line_id
         negotiation = Negotiation(
@@ -1598,6 +1712,17 @@ class NegotiationService:
                 details={"from_state": status, "action": "reassign"},
             )
         target = await self._check_assignee(negotiation, payload.pr_id)
+        await check_cooperation(
+            self._session,
+            tenant_id=negotiation.tenant_id,
+            pr_id=target.id,
+            blogger_id=negotiation.blogger_id,
+            style_id=negotiation.style_id,
+            goods_main_id=negotiation.goods_main_id,
+            exclude_negotiation_id=negotiation.id,
+            repeat_reason=negotiation.repeat_reason,
+            viewer_id=user.id,
+        )
         tenant_id, line_id, from_pr_id = (
             negotiation.tenant_id,
             negotiation.line_id,

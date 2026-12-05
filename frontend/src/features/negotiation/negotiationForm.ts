@@ -21,6 +21,8 @@ import type {
 } from "./types";
 
 export interface NegotiationFormValues {
+  repeat_cooperation?: boolean;
+  repeat_reason?: string | null;
   selection_pending?: boolean;
   account_ids?: string[];
   blogger_id?: string | null;
@@ -119,6 +121,7 @@ export function negotiationPayload(
   members: readonly GoodsMember[]
 ): NegotiationCreate {
   const payload: NegotiationCreate = {
+    ...(values.repeat_cooperation && values.repeat_reason?.trim() ? {repeat_reason: values.repeat_reason.trim()} : {}),
     blogger_id: values.blogger_id ?? "",
     selection_pending: values.selection_pending ?? false,
     style_id: values.selection_pending ? null : values.style_id || null,

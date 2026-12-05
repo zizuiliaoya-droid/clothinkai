@@ -41,6 +41,12 @@ class Negotiation(TenantScopedModel):
     """谈款单。"""
 
     __tablename__ = "negotiation"
+    repeat_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    approved_conditions: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    pending_conditions: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    conditions_changed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     account_snapshot: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     client_create_key: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
     creation_group_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)

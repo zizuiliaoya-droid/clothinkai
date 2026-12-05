@@ -22,7 +22,7 @@ from app.modules.negotiation.enums import NegotiationStatus
 TRANSITIONS: dict[str, frozenset[str]] = {
     NegotiationStatus.DRAFT.value: frozenset({"edit", "submit", "comment"}),  # N2、N3
     NegotiationStatus.PENDING.value: frozenset({"manager_review", "comment"}),  # N4、N5
-    NegotiationStatus.REJECTED.value: frozenset({"edit", "submit", "comment"}),
+    NegotiationStatus.REJECTED.value: frozenset({"edit", "submit", "cancel", "comment"}),
     NegotiationStatus.FINAL_PENDING.value: frozenset({"final_review", "comment"}),  # N6、N7
     NegotiationStatus.FINAL_RETURNED.value: frozenset({"edit", "submit", "comment"}),  # N2、N3
     NegotiationStatus.RECEIVER_PENDING.value: frozenset(

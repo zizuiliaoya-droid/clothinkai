@@ -1,3 +1,4 @@
+import {RepeatCooperationFields} from "@/features/negotiation/components/RepeatCooperationFields";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Checkbox, DatePicker, Form, Input, InputNumber, Modal, Select, Space, message } from "antd";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -426,6 +427,7 @@ export function NegotiationFormModal({ target, onClose, onPrepare }: Props) {
             <InputNumber min={0} precision={2} style={{ width: "100%" }} prefix="¥" disabled={!canWriteAmount || readOnly || mode === "置换"} onChange={() => { amountManual.current = true; }} />
           </Form.Item>
         </Space>
+        <RepeatCooperationFields />
         <Form.Item name="remark" label="备注">
           <Input.TextArea rows={2} placeholder="可选" />
         </Form.Item>

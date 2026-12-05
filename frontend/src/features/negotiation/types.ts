@@ -58,6 +58,13 @@ export interface ReceiverSuggestion {
 }
 
 export interface Negotiation {
+  can_adjust_conditions?: boolean;
+  can_confirm_conditions?: boolean;
+  approved_conditions?: {cooperation_mode: string; quote_amount: string} | null;
+  pending_conditions?: {cooperation_mode: string; quote_amount: string; reason: string} | null;
+  conditions_changed_at?: string | null;
+  repeat_reason?: string | null;
+
   selection_pending?: boolean;
   account_snapshot?: AccountSnapshot | null;
   comment_state?: import("@/features/flow/engagement").CommentState | null;
@@ -154,6 +161,7 @@ export interface NegotiationFilters {
 }
 
 export interface NegotiationCreate {
+  repeat_reason?: string | null;
   selection_pending?: boolean;
   account_ids?: string[];
   blogger_id: string;
@@ -210,6 +218,7 @@ export interface NegotiationReceiverUpdate {
 }
 
 export interface NegotiationSelection {
+  repeat_reason?: string | null;
   style_id: string;
   goods_main_id?: string | null;
   items: NegotiationItemIn[];
