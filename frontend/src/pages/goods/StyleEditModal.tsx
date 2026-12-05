@@ -219,6 +219,7 @@ export function StyleEditModal({
             <Space align="start" size="middle" wrap>
               <StyleImageThumbnail
                 src={displayedMainImageUrl}
+                fallbackSrc={editing?.image_fallback_url}
                 alt={`${editing?.style_code ?? initialCode ?? "款式"} 主图预览`}
                 size={88}
                 emptyText

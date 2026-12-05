@@ -199,7 +199,7 @@ class ImportJobRepository:
         stmt = (
             select(ImportJob)
             .where(*where)
-            .order_by(ImportJob.row_number.asc())
+            .order_by((ImportJob.status == "failed").desc(), ImportJob.row_number.asc())
             .limit(page_size)
             .offset((page - 1) * page_size)
         )

@@ -53,7 +53,7 @@ from app.modules.importer.exceptions import (
     ImportStorageError,
 )
 from app.modules.importer.masking import mask_raw_data, masked_source_columns
-from app.modules.importer.models import ImportBatch
+from app.modules.importer.models import ImportBatch, ImportJob
 from app.modules.importer.registry import ImportAdapterRegistry
 from app.modules.importer.repository import (
     FieldMappingRepository,
@@ -195,6 +195,8 @@ class ImportService:
                     raise ImportStorageError() from exc
         except IntegrityError as exc:
             existing = await self._repo.find_by_hash(tenant_id, source, file_hash)
+            if source == "manual_style_sku" and existing is not None:
+                return existing
             raise ImportDuplicateFileError(batch_id=existing.id if existing else None) from exc
 
         await self._audit.log(
@@ -461,6 +463,9 @@ class ImportService:
             notes = job.notes or {}
             items.append(
                 ImportJobNoteItem(
+                    kind=notes.get("kind"),
+                    correction=(self._correction_info(batch, job, perms)),
+                    corrections=job.corrections or [],
                     row_number=job.row_number,
                     status=job.status,
                     error_detail=job.error_detail if job.status == "failed" else None,
@@ -470,6 +475,22 @@ class ImportService:
                 )
             )
         return items, total
+
+    def _correction_info(
+        self, batch: ImportBatch, job: ImportJob, perms: EffectivePermissions
+    ) -> dict[str, Any] | None:
+        from app.modules.importer.adapters.jst import is_jst_row, parse_jst_row
+
+        if batch.source != "manual_style_sku" or not is_jst_row(job.raw_data):
+            return None
+        parsed = parse_jst_row(job.raw_data)
+        return {
+            "style_code": parsed.get("style_code"),
+            "sku_code": parsed.get("sku_code"),
+            "color": parsed.get("color"),
+            "size": parsed.get("size"),
+            "can_correct": job.status == "failed" and access.can_write(perms, batch.source),
+        }
 
     # ============================================================
     # download_errors（失败明细 CSV + csv_safe injection 防护）

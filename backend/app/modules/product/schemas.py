@@ -187,6 +187,7 @@ class StyleResponse(BaseModel):
     """已上传主图的签名 URL（保留给旧调用方）；展示请用 ``image_url``。"""
     external_image_url: str | None = None
     """聚水潭「图片」列导入的外部链接：只存不取，只经导入与冲突裁决写入（8a-4）。"""
+    image_fallback_url: str | None = None
     image_url: str | None = None
     """款式图（8a-2，``resolve_style_image``）：已上传主图签名 URL > 外部链接 > None。"""
     image_source: Literal["upload", "external"] | None = None
@@ -268,6 +269,11 @@ class SkuUpdate(BaseModel):
 
 
 class SkuResponse(BaseModel):
+    other_attribute_1: str | None = None
+    other_attribute_2: str | None = None
+    other_attribute_3: str | None = None
+    supplier_name: str | None = None
+
     """SKU 响应。
 
     敏感字段（``cost_price`` / ``purchase_price``）按角色硬编码过滤
@@ -352,6 +358,11 @@ __all__ = [
 
 
 class CostTableRow(BaseModel):
+    other_attribute_1: str | None = None
+    other_attribute_2: str | None = None
+    other_attribute_3: str | None = None
+    supplier_name: str | None = None
+
     """商品成本表行。列严格对齐 final.xlsx「商品成本表」Sheet。"""
 
     model_config = ConfigDict(from_attributes=True)
@@ -360,6 +371,7 @@ class CostTableRow(BaseModel):
     style_id: UUID
     image_key: str | None = None
     """款式主图的 R2 key（保留给旧调用方）；展示请用 ``image_url``（修 S8）。"""
+    image_fallback_url: str | None = None
     image_url: str | None = None
     """款式图（8a-2）：已上传主图签名 URL > 外部链接 > None。"""
     image_source: Literal["upload", "external"] | None = None

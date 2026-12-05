@@ -231,7 +231,7 @@ export function CostTablePage() {
       dataIndex: "image_url",
       width: 70,
       render: (src: string | null, row) => (
-        <StyleImageThumbnail src={src} alt={`${row.style_code} 款式主图`} size={40} emptyText />
+        <StyleImageThumbnail src={src} fallbackSrc={row.image_fallback_url} alt={`${row.style_code} 款式主图`} size={40} emptyText />
       ),
     },
     { title: "货号", dataIndex: "style_code", width: 120, fixed: "left" },
@@ -260,6 +260,10 @@ export function CostTablePage() {
       render: money,
     },
     { title: "市场|吊牌价", dataIndex: "tag_price", width: 110, render: money },
+    { title: "其它属性1", dataIndex: "other_attribute_1", width: 140 },
+    { title: "其它属性2", dataIndex: "other_attribute_2", width: 140 },
+    { title: "其它属性3", dataIndex: "other_attribute_3", width: 140 },
+    { title: "供应商名称", dataIndex: "supplier_name", width: 140 },
     { title: "采购方式", dataIndex: "sourcing_type", width: 90 },
     {
       title: "品牌",

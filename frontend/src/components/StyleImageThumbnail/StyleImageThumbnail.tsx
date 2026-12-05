@@ -4,6 +4,7 @@ import { PictureOutlined } from "@ant-design/icons";
 
 type Props = {
   src?: string | null;
+  fallbackSrc?: string | null;
   alt: string;
   size?: number;
   /**
@@ -19,12 +20,15 @@ type Props = {
  * 对所有调用方生效（8a-2，设计 §7.5）：`<img>` 不带 Referer（外部链接常有防盗链），
  * 加载失败（防盗链、https 页面里的 http 图被拦）回落到占位。
  */
-export function StyleImageThumbnail({ src, alt, size = 48, emptyText = false }: Props) {
+export function StyleImageThumbnail({ src, fallbackSrc, alt, size = 48, emptyText = false }: Props) {
   const [failed, setFailed] = useState(false);
+  const [usingFallback, setUsingFallback] = useState(false);
+  const displaySrc = usingFallback ? fallbackSrc : src;
   // 换了一张图就重新尝试加载
   useEffect(() => {
     setFailed(false);
-  }, [src]);
+    setUsingFallback(false);
+  }, [src, fallbackSrc]);
 
   const frameStyle = {
     width: size,
@@ -35,7 +39,7 @@ export function StyleImageThumbnail({ src, alt, size = 48, emptyText = false }: 
     flex: "0 0 auto",
   } as const;
 
-  if (!src || failed) {
+  if (!displaySrc || failed) {
     const narrow = size <= 40;
     return (
       <div
@@ -72,21 +76,24 @@ export function StyleImageThumbnail({ src, alt, size = 48, emptyText = false }: 
   return (
     <Button
       type="text"
-      href={src}
+      href={displaySrc}
       target="_blank"
       rel="noreferrer"
       aria-label={`查看${alt}原图`}
-      title="点击查看原图"
+      title={usingFallback ? "新图片加载失败，显示上一张主图" : "点击查看原图"}
       style={{ ...frameStyle, padding: 0, display: "block" }}
     >
       <img
-        src={src}
+        src={displaySrc}
         alt={alt}
         width={size}
         height={size}
         loading="lazy"
         referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
+        onError={() => {
+          if (!usingFallback && fallbackSrc && fallbackSrc !== src) setUsingFallback(true);
+          else setFailed(true);
+        }}
         style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
       />
     </Button>

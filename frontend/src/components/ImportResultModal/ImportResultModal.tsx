@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Modal, Space, Spin, Table, Tag, Tooltip, Typography } from "antd";
+import { Alert, Button, Form, Input, Modal, Select, message, Space, Spin, Table, Tag, Tooltip, Typography } from "antd";
 import { QuestionCircleOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import type { ColumnsType } from "antd/es/table";
 import { useNavigate } from "react-router-dom";
-import { getImportBatch, getImportBatchNotes } from "@/features/import/api";
+import { correctImportRow, getImportBatch, getImportBatchNotes } from "@/features/import/api";
 import { CONFLICT_FIELD_LABELS } from "@/features/import/conflictFields";
 import { IMAGE_NOTE_STATUS, imageSummaryText } from "@/features/import/imageSummary";
 import type { ImportJobNote, ImportJobStatus } from "@/features/import/types";
+import { useReadOnlySupport } from "@/stores/supportStore";
 import { extractErrorMessage } from "@/services/apiClient";
 
 const POLL_MS = 2000;
@@ -17,7 +18,7 @@ const NOTES_PAGE_SIZE = 10;
 const ROW_STATUS: Record<ImportJobStatus, { label: string; color: string }> = {
   success: { label: "新增 / 已覆盖", color: "green" },
   filled: { label: "仅补空", color: "cyan" },
-  skipped: { label: "重复已跳过", color: "default" },
+  skipped: { label: "已跳过", color: "default" },
   conflict: { label: "冲突", color: "orange" },
   failed: { label: "失败", color: "red" },
 };
@@ -26,7 +27,7 @@ const COUNT_HELP =
   "「仅补空 b 行」是只补了空、其余都与系统相同的行数；「补空 N 条」是被补空的对象数（同一行里新增了 SKU 又补了商品简称的也算），每个对象留一条变更记录。";
 
 const IMAGE_HELP =
-  "按款计数：每款取文件里第一张内嵌图，只给还没有主图的款式补；已有主图的不覆盖。明细里「主图」列记在该款取图的那一行。";
+  "按款计数：聚水潭带链接文件每款取首条有效链接替换主图；空或无效链接保留。原有 WPS 内嵌图仍仅补空。";
 
 export interface ImportResultModalProps {
   open: boolean;
@@ -45,6 +46,25 @@ export interface ImportResultModalProps {
  */
 export function ImportResultModal({ open, batchId, onClose, onComplete }: ImportResultModalProps) {
   const navigate = useNavigate();
+  const readOnly = useReadOnlySupport();
+  const [correcting, setCorrecting] = useState<ImportJobNote | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [form] = Form.useForm<{ action: "correct" | "skip"; color: string; size: string; reason: string }>();
+  const action = Form.useWatch("action", form);
+  async function saveCorrection() {
+    let values;
+    try { values = await form.validateFields(); } catch { return; }
+    if (!correcting || !batchId) return;
+    setSaving(true);
+    try {
+      await correctImportRow(batchId, correcting.row_number, values);
+      setCorrecting(null);
+      await Promise.all([batchQuery.refetch(), notesQuery.refetch()]);
+      onComplete?.();
+      message.success(values.action === "skip" ? "已明确跳过该行" : "该行已重新处理");
+    } catch (error) { message.error(extractErrorMessage(error)); }
+    finally { setSaving(false); }
+  }
   const startedAt = useRef<number>(Date.now());
   const [timedOut, setTimedOut] = useState(false);
   const [notesPage, setNotesPage] = useState(1);
@@ -90,11 +110,23 @@ export function ImportResultModal({ open, batchId, onClose, onComplete }: Import
 
   const columns: ColumnsType<ImportJobNote> = [
     { title: "行号", dataIndex: "row_number", width: 70 },
+    { title: "商品 / 补齐", width: 190, render: (_, row) => <Space direction="vertical">
+      {row.correction && <span>{row.correction.style_code} / {row.correction.sku_code}</span>}
+      {row.correction?.can_correct && !readOnly && <Button size="small" onClick={() => {
+        form.setFieldsValue({ action: "correct", color: row.correction?.color ?? "", size: row.correction?.size ?? "", reason: "补齐真实颜色/尺码" });
+        setCorrecting(row);
+      }}>补齐 / 跳过</Button>}
+      {row.corrections?.map((item, i) => <Typography.Text type="secondary" key={i}>{item.action === "skip" ? "明确跳过" : "已补录"}：{item.reason}</Typography.Text>)}
+    </Space> },
     {
       title: "类别",
       dataIndex: "status",
       width: 120,
-      render: (v: ImportJobStatus) => {
+      render: (v: ImportJobStatus, row) => {
+        if (row.corrections?.some((item) => item.action === "skip")) return <Tag>主动跳过</Tag>;
+        if (row.kind === "skipped") return <Tag>无变化</Tag>;
+        if (row.kind === "updated") return <Tag color="blue">已更新</Tag>;
+        if (row.kind === "inserted") return <Tag color="green">新增</Tag>;
         const s = ROW_STATUS[v] ?? { label: v, color: "default" };
         return <Tag color={s.color}>{s.label}</Tag>;
       },
@@ -181,6 +213,7 @@ export function ImportResultModal({ open, batchId, onClose, onComplete }: Import
   const imageText = batch ? imageSummaryText(batch.image_summary) : null;
 
   return (
+    <>
     <Modal
       open={open}
       title="导入结果"
@@ -219,7 +252,7 @@ export function ImportResultModal({ open, batchId, onClose, onComplete }: Import
       {done && batch && (
         <Space direction="vertical" style={{ width: "100%" }} size="middle">
           <Typography.Paragraph style={{ marginBottom: 0 }}>
-            新增 {batch.imported} 行 · 仅补空 {batch.filled} 行 · 重复已跳过 {batch.skipped} 行 ·
+            新增 / 已更新 {batch.imported} 行 · 仅补空 {batch.filled} 行 · 已跳过 {batch.skipped} 行 ·
             冲突 {batch.conflicted} 行 · 失败 {batch.failed} 行（共 {batch.total_rows} 行）；补空{" "}
             {batch.filled_objects} 条{" "}
             <Tooltip title={COUNT_HELP}>
@@ -275,10 +308,22 @@ export function ImportResultModal({ open, batchId, onClose, onComplete }: Import
               onChange: setNotesPage,
               showSizeChanger: false,
             }}
-            scroll={{ x: 1060 }}
+            scroll={{ x: 1250 }}
           />
         </Space>
       )}
     </Modal>
+    <Modal open={!!correcting} title={`处理第 ${correcting?.row_number ?? ""} 行`} onCancel={() => setCorrecting(null)} onOk={() => void saveCorrection()} confirmLoading={saving} okText="保存" destroyOnClose>
+      <Alert type="info" showIcon message="只重新处理这一行；原始内容和修订记录会保留。请填写真实颜色/尺码，非实物行可明确跳过。" />
+      <Form form={form} layout="vertical">
+        <Form.Item name="action" label="处理方式"><Select options={[{ value: "correct", label: "补齐后重新处理" }, { value: "skip", label: "跳过非实物行" }]} /></Form.Item>
+        {action !== "skip" && <>
+          <Form.Item name="color" label="颜色" rules={[{ required: true, whitespace: true, message: "请输入真实颜色" }]}><Input maxLength={64} /></Form.Item>
+          <Form.Item name="size" label="尺码" rules={[{ required: true, whitespace: true, message: "请输入真实尺码" }]}><Input maxLength={32} /></Form.Item>
+        </>}
+        <Form.Item name="reason" label="原因 / 说明" rules={[{ required: true, whitespace: true, message: "请填写说明" }]}><Input.TextArea maxLength={500} /></Form.Item>
+      </Form>
+    </Modal>
+    </>
   );
 }

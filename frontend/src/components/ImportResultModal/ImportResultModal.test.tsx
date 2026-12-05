@@ -1,5 +1,6 @@
+import "@testing-library/jest-dom/vitest";
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
@@ -8,6 +9,7 @@ import type { ImportBatch, ImportJobNote } from "@/features/import/types";
 import { ImportResultModal } from "./ImportResultModal";
 
 vi.mock("@/features/import/api", () => ({
+  correctImportRow: vi.fn(),
   getImportBatch: vi.fn(),
   getImportBatchNotes: vi.fn(),
 }));
@@ -82,4 +84,20 @@ it("旧批次零行失败且未存摘要时仍明确告知未读到数据", asyn
   show([]);
   expect(await screen.findByText("未读取到有效数据。请检查工作表和表头，或到导入记录查看并重试。")).toBeTruthy();
   expect(screen.getByText("批次处理失败原因")).toBeTruthy();
+});
+
+it("补齐只提交选中失败行，失败响应保留输入并可重试", async () => {
+  show([{ row_number: 8, status: "failed", error_detail: "规格不能为空", warnings: [], filled: [], image: null,
+    correction: { style_code: "S1", sku_code: "K8", color: "蓝", size: null, can_correct: true } }]);
+  fireEvent.click(await screen.findByRole("button", { name: "补齐 / 跳过" }));
+  fireEvent.change(screen.getByLabelText("尺码"), { target: { value: "L" } });
+  vi.mocked(api.correctImportRow).mockRejectedValueOnce(new Error("网络失败"));
+  fireEvent.click(screen.getByRole("button", { name: /保\s*存/ }));
+  await waitFor(() => expect(api.correctImportRow).toHaveBeenCalledWith("batch1", 8,
+    { action: "correct", color: "蓝", size: "L", reason: "补齐真实颜色/尺码" }));
+  expect(screen.getByLabelText("尺码")).toHaveValue("L");
+  await waitFor(() => expect(screen.getByRole("button", { name: /保\s*存/ })).not.toBeDisabled());
+  vi.mocked(api.correctImportRow).mockResolvedValueOnce({} as ImportBatch);
+  fireEvent.click(screen.getByRole("button", { name: /保\s*存/ }));
+  await waitFor(() => expect(api.correctImportRow).toHaveBeenCalledTimes(2));
 });

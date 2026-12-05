@@ -52,6 +52,7 @@ export type ImageSource = "upload" | "external";
 
 /** 商品图的一张（由成员款式派生，8a-2）。 */
 export interface GoodsImage {
+  fallback_url?: string | null;
   style_id: string;
   style_code: string;
   url: string;
@@ -115,6 +116,7 @@ export interface Style {
   /** 聚水潭「图片」列导入的外部链接（只经导入与冲突裁决写入，界面不可编辑）。 */
   external_image_url: string | null;
   /** 款式图（8a-2）：已上传主图签名 URL > 外部链接 > null。 */
+  image_fallback_url?: string | null;
   image_url: string | null;
   image_source: ImageSource | null;
   remark: string | null;
@@ -172,6 +174,11 @@ export interface StylePage {
  * 字段可见性由后端字段级权限矩阵过滤；无权角色收到 null。
  */
 export interface Sku {
+  other_attribute_1?: string | null;
+  other_attribute_2?: string | null;
+  other_attribute_3?: string | null;
+  supplier_name?: string | null;
+
   id: string;
   style_id: string;
   sku_code: string;
@@ -258,11 +265,17 @@ export interface BrandListResponse {
 // ---------------------------------------------------------------------------
 
 export interface CostTableRow {
+  other_attribute_1?: string | null;
+  other_attribute_2?: string | null;
+  other_attribute_3?: string | null;
+  supplier_name?: string | null;
+
   sku_id: string;
   style_id: string;
   /** 款式主图的 R2 key，不能直接当 src（私有桶）；展示用 image_url。 */
   image_key: string | null;
   /** 款式图（8a-2）：已上传主图签名 URL > 外部链接 > null。 */
+  image_fallback_url?: string | null;
   image_url: string | null;
   image_source: ImageSource | null;
   style_code: string;

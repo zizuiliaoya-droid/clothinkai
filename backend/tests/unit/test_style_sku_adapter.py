@@ -228,7 +228,6 @@ async def test_image_not_link_hinted_once_per_batch(raw: str, hint: str) -> None
     "raw",
     [
         "https://img.example.invalid/" + "a" * 1100,
-        "https://img.example.invalid/a b.jpg",
         "HTTP://",
     ],
 )

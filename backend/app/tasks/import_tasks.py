@@ -195,6 +195,11 @@ async def _run_import_batch_claimed(batch_id: UUID, only_failed: bool = False) -
     affected = _AffectedDates(getattr(adapter, "summary_date_field", None))
     # 每次执行（首跑、整文件重跑、只重跑失败行）一个，同批以第一个已提交的给值行为准（§4.2.1）
     batch_seen = BatchSeen()
+    if only_failed and source == "manual_style_sku":
+        from app.modules.importer.adapters.jst import seed_images
+
+        async with AsyncSessionBypass() as seed_session:
+            await seed_images(seed_session, batch_id, batch_seen)
     try:
         if source == "manual_blogger_audience":
             from app.modules.importer.audience_runner import process_audience_groups
@@ -496,9 +501,16 @@ async def _process_one_row(
 
 def _job_notes(outcome: RowOutcome) -> dict[str, Any] | None:
     """行提示与补空明细（只有字段名、没有值）；两样都空 → None（落 SQL NULL）。"""
-    if not outcome.warnings and not outcome.filled:
+    if (
+        not outcome.warnings
+        and not outcome.filled
+        and not outcome.image
+        and not outcome.report_kind
+    ):
         return None
     return {
+        "kind": outcome.kind.value,
+        **({"image": outcome.image} if outcome.image else {}),
         "warnings": list(outcome.warnings),
         "filled": [record.to_json() for record in outcome.filled],
     }

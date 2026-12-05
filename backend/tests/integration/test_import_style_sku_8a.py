@@ -31,11 +31,12 @@ from app.tasks.import_tasks import _run_import_batch
 
 SOURCE = "manual_style_sku"
 
+# 旧映射兼容回归：供应商列采用旧自定义表头，避免启用20261206固定白名单。
 # 聚水潭商品资料导出的 42 列（仓库根「商品资料导入模版.xlsx」实测，设计 §1.2）
 JST_42 = [
     "图片", "款式编码", "商品编码", "商品名称", "商品简称", "颜色及规格", "颜色", "规格",
     "基本售价", "其它属性1", "其它属性2", "其它属性3", "成本价", "采购价", "市场|吊牌价",
-    "品牌", "分类", "虚拟分类", "商品标签", "国标码", "供应商名称", "重量", "长", "宽", "高",
+    "品牌", "分类", "虚拟分类", "商品标签", "国标码", "旧供应商名称", "重量", "长", "宽", "高",
     "体积", "单位", "商品状态", "库存同步", "备注", "库容下限", "库容上限", "溢出数量",
     "标准装箱数量", "标准装箱体积", "主仓位", "其它价格1", "其它价格2", "其它价格3",
     "修改时间", "创建时间", "创建人",
@@ -1172,12 +1173,16 @@ class TestOptionalAndValidation:
             ],
             [],
             [bad_link],
-            [bad_link],
+            [],
         ]
         goods = await env.goods_row(env.sc("Q1"))
         assert (goods.short_name, goods.season) == (None, None)
-        for tag in ("Q1", "Q2", "Q3", "Q4"):
+        for tag in ("Q1", "Q2", "Q3"):
             assert (await env.style_row(tag)).external_image_url is None
+
+        assert (
+            await env.style_row("Q4")
+        ).external_image_url == "https://img.example.invalid/a%20b.jpg"
 
     async def test_price_over_limit_or_malformed_fails_row(self, env: _Env) -> None:
         """价格 ≥ 1 亿或格式错 → 整行失败，文案不含值；占位符不是格式错。"""

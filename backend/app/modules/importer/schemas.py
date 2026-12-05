@@ -215,7 +215,18 @@ class ImportJobImageNote(BaseModel):
     reason: str | None = None
 
 
+class ImportRowCorrection(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    action: Literal["correct", "skip"] = "correct"
+    color: str | None = Field(default=None, max_length=64)
+    size: str | None = Field(default=None, max_length=32)
+    reason: str = Field(min_length=1, max_length=500)
+
+
 class ImportJobNoteItem(BaseModel):
+    kind: str | None = None
+    correction: dict[str, Any] | None = None
+    corrections: list[dict[str, Any]] = Field(default_factory=list)
     """一行的安全失败原因、提示与补空明细；不返回原始数据。"""
 
     row_number: int
