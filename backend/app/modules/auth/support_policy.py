@@ -102,6 +102,12 @@ def platform_request_allowed(method: str, path: str) -> bool:
         ("POST", "/api/platform/support-sessions"),
     }:
         return True
-    return (
-        method == "PUT" and re.fullmatch(r"/api/tenants/[0-9a-fA-F-]{36}/status", path) is not None
+    tenant = r"/api/tenants/[0-9a-fA-F-]{36}"
+    return any(
+        method == allowed_method and re.fullmatch(pattern, path) is not None
+        for allowed_method, pattern in (
+            ("PUT", tenant + r"(?:/status)?"),
+            ("GET", tenant + r"/admins"),
+            ("POST", tenant + r"/admins/[0-9a-fA-F-]{36}/(?:reset-password|unlock)"),
+        )
     )
