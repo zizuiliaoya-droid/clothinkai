@@ -25,7 +25,7 @@ beforeEach(() => {
   vi.mocked(api.getImportMappingSpec).mockResolvedValue({source: "manual_style_sku", targets: [], builtin_columns: [], active: null});
   vi.mocked(api.getImportBatchNotes).mockResolvedValue({items: [], total: 0, page: 1, page_size: 10});
 });
-afterEach(() => { cleanup(); useSupportStore.getState().end(); });
+afterEach(() => { cleanup(); useSupportStore.getState().end(); vi.unstubAllGlobals(); });
 
 function show() {
   const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
@@ -38,7 +38,7 @@ it("上传和映射仍按来源授权，普通只读角色没有商品导入入�
   show();
   await waitFor(() => expect(api.getImportConflictSummary).toHaveBeenCalled());
   expect(screen.queryByRole("button", {name: /导入商品资料/})).toBeNull();
-  expect(screen.queryByRole("button", {name: /下载空模板/})).toBeNull();
+  expect(screen.queryByRole("button", {name: /下载聚水潭空模板/})).toBeNull();
   expect(screen.queryByRole("button", {name: "字段映射"})).toBeNull();
   expect(api.getImportMappingSpec).not.toHaveBeenCalled();
 });
@@ -49,6 +49,20 @@ it("只读排查即使接口返回写能力也隐藏上传和映射", async () =
   await waitFor(() => expect(api.getImportConflictSummary).toHaveBeenCalled());
   expect(screen.queryByRole("button", {name: /导入商品资料/})).toBeNull();
   expect(screen.queryByRole("button", {name: "字段映射"})).toBeNull();
+});
+
+it("商品入口明确下载商品来源的聚水潭模板", async () => {
+  vi.mocked(api.downloadImportTemplate).mockResolvedValue(new Blob(["xlsx"]));
+  vi.stubGlobal("URL", Object.assign(URL, {
+    createObjectURL: vi.fn().mockReturnValue("blob:jst-template"), revokeObjectURL: vi.fn(),
+  }));
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: /下载聚水潭空模板/ }));
+  await waitFor(() => expect(api.downloadImportTemplate).toHaveBeenCalledWith("manual_style_sku", "jst"));
+  expect(api.downloadImportTemplate).toHaveBeenCalledOnce();
+  await waitFor(() => expect(click).toHaveBeenCalledOnce());
+  click.mockRestore();
 });
 
 it("异步解析完成后刷新商品、款式、规格和成本，不能只在上传时刷新", async () => {
