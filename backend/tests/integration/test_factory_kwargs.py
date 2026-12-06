@@ -256,6 +256,14 @@ async def test_negotiation_kwargs_applied(ctx: dict[str, Any], session: Any) -> 
         "creation_group_id": uuid4(),
         "creation_pr_id": ctx["pr"].id,
         "creation_request_hash": "a" * 64,
+        "repeat_reason": "新一季再次合作",
+        "approved_conditions": {"cooperation_mode": "寄拍", "quote_amount": "900.00"},
+        "pending_conditions": {
+            "cooperation_mode": "送拍",
+            "quote_amount": "1000.00",
+            "reason": "增加服务",
+        },
+        "conditions_changed_at": at,
         "selection_pending": False,
         "account_snapshot": {
             "version": 1,

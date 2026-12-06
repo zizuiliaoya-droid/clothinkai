@@ -3,7 +3,7 @@
 覆盖：
 - 创建推广 + 自动 internal_code 生成
 - 字段快照（style_code / style_short_name / quote_amount）
-- 重复检测（EP05-S04 warning，非阻塞）
+- 重复检测（同 PR 进行中合作阻断，返回已有单标识）
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy import text as sa_text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import AppException
 from app.core.tenancy import tenant_id_ctx
 from app.modules.flow.exceptions import FlowGateMissingError
 from app.modules.promotion.enums import (
@@ -394,8 +395,8 @@ class TestGoodsAttribution:
 
 @pytest.mark.integration
 @pytest.mark.asyncio
-class TestDuplicateWarning:
-    async def test_duplicate_returns_warning_not_block(
+class TestDuplicateGuard:
+    async def test_duplicate_is_blocked_with_existing_record(
         self,
         session: AsyncSession,
         tenant_a: Any,
@@ -405,7 +406,7 @@ class TestDuplicateWarning:
         blogger_factory: Any,
         promotion_factory: Any,
     ) -> None:
-        """EP05-S04: 同款 + 同博主再创建返回 warnings 而非阻塞."""
+        """同 PR、同款和同博主的进行中合作必须阻断，提供原单且不暴露金额。"""
         token = tenant_id_ctx.set(tenant_a.id)
         try:
             user = await factory.user(tenant_a, roles=[admin_role])
@@ -416,20 +417,35 @@ class TestDuplicateWarning:
             existing = await promotion_factory.promotion(style=style, blogger=blogger, pr=user)
 
             svc = PromotionService(session)
-            response = await svc.create_promotion(
-                PromotionCreate(
-                    cooperation_mode=CooperationMode.GIFT,
-                    style_id=style.id,
-                    blogger_id=blogger.id,
-                    platform="小红书",
-                    cooperation_date=date(2026, 5, 27),
-                ),
-                user,
+            with pytest.raises(AppException) as exc:
+                await svc.create_promotion(
+                    PromotionCreate(
+                        cooperation_mode=CooperationMode.GIFT,
+                        style_id=style.id,
+                        blogger_id=blogger.id,
+                        platform="小红书",
+                        cooperation_date=date(2026, 5, 27),
+                    ),
+                    user,
+                )
+            assert (exc.value.code, exc.value.status_code) == ("COOPERATION_DUPLICATE", 409)
+            assert exc.value.details == {
+                "kind": "promotion",
+                "id": str(existing.id),
+                "status": existing.publish_status,
+                "created_at": existing.created_at.isoformat(),
+                "line_id": str(existing.line_id),
+            }
+            assert (
+                await session.scalar(
+                    sa_text(
+                        "SELECT count(*) FROM promotion WHERE tenant_id=:tid AND style_id=:sid AND blogger_id=:bid"
+                    ),
+                    {"tid": tenant_a.id, "sid": style.id, "bid": blogger.id},
+                )
+                == 1
             )
-            # 不阻塞：返回新的 promotion + duplicate_warnings 含已存在的
-            assert response.id != existing.id
-            assert len(response.duplicate_warnings) == 1
-            assert response.duplicate_warnings[0].promotion_id == existing.id
+
         finally:
             tenant_id_ctx.reset(token)
 
@@ -464,10 +480,11 @@ class TestSequenceGeneration:
                 ),
                 user,
             )
+            second_style = await product_factory.style()
             r2 = await svc.create_promotion(
                 PromotionCreate(
                     cooperation_mode=CooperationMode.GIFT,
-                    style_id=style.id,
+                    style_id=second_style.id,
                     blogger_id=blogger.id,
                     platform="抖音",
                     cooperation_date=date(2026, 5, 26),
@@ -521,10 +538,11 @@ class TestSequenceGeneration:
                 ),
                 user,
             )
+            second_style = await product_factory.style()
             r2 = await svc.create_promotion(
                 PromotionCreate(
                     cooperation_mode=CooperationMode.GIFT,
-                    style_id=style.id,
+                    style_id=second_style.id,
                     blogger_id=blogger.id,
                     platform="小红书",
                 ),

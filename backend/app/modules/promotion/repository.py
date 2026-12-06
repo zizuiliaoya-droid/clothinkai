@@ -1311,7 +1311,7 @@ class PromotionRepository:
                b.ship_status, b.ship_pushed_at,
                COALESCE(u.display_name, u.username) AS ship_pushed_by_name,
                b.ship_courier, b.ship_waybill, b.shipped_at, b.stage,
-               b.cooperation_mode, b.conditions_changed_at, (b.pending_conditions IS NOT NULL) AS conditions_pending
+               b.cooperation_mode, b.conditions_changed_at, COALESCE(b.pending_conditions NOT IN ('null'::jsonb, '{{}}'::jsonb), FALSE) AS conditions_pending
         FROM base b
         LEFT JOIN goods_main g ON g.id = b.goods_main_id AND g.tenant_id = b.tenant_id
         LEFT JOIN sku ps ON ps.id = b.sku_id

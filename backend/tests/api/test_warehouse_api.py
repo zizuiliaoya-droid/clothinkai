@@ -51,6 +51,9 @@ ROW_KEYS = {
     "receiver_address",
     "receiver_updated_after_push",
     "items_updated_after_push",
+    "cooperation_mode",
+    "conditions_changed_at",
+    "conditions_pending",
     "ship_status",
     "ship_pushed_at",
     "ship_pushed_by_name",
@@ -367,6 +370,19 @@ class TestList:
         assert await hits("YT9988") == [by_waybill.id]
         assert set(await hits("   ")) == mine  # 全空白 = 不过滤
 
+    @pytest.mark.parametrize(
+        ("pending_conditions", "expected_pending"),
+        [
+            pytest.param("sql_null", False, id="sql-null"),
+            pytest.param(None, False, id="json-null"),
+            pytest.param({}, False, id="empty-object"),
+            pytest.param(
+                {"cooperation_mode": "送拍", "quote_amount": "1000.00", "reason": "追加服务"},
+                True,
+                id="proposal",
+            ),
+        ],
+    )
     async def test_row_projection(
         self,
         session: AsyncSession,
@@ -374,6 +390,8 @@ class TestList:
         flow_users: Any,
         product_factory: Any,
         tenant_a: Any,
+        pending_conditions: dict[str, Any] | str | None,
+        expected_pending: bool,
     ) -> None:
         """仓库行只有 ``WarehouseShipmentRow`` 的键：没有博主、平台、发布链接、服务费、``source_extra``（A5）。"""
         top = await product_factory.style(short_name="上衣", style_name="条纹上衣全称")
@@ -390,10 +408,16 @@ class TestList:
             ship_pushed_at=pushed_at,
             ship_pushed_by=flow_users.pr_manager.id,
             quote_amount=888,
+            pending_conditions=None if pending_conditions == "sql_null" else pending_conditions,
             publish_url="https://example.com/note/1",
             source_extra={"颜色及规格": "旧写法", "订单号": "TB1"},
             **_RECEIVER,
         )
+        if pending_conditions == "sql_null":
+            await session.execute(
+                sa_text("UPDATE promotion SET pending_conditions = NULL WHERE id=:id"),
+                {"id": suit.id},
+            )
         legacy = await seed.promotion(
             ship_status="待打单", source_extra={"颜色及规格": "黑色 M 码"}
         )
@@ -406,6 +430,9 @@ class TestList:
         rows = {r["id"]: r for r in body["items"]}
         row = rows[str(suit.id)]
         assert set(row) == ROW_KEYS
+        assert row["cooperation_mode"] == suit.cooperation_mode
+        assert row["conditions_changed_at"] is None
+        assert row["conditions_pending"] is expected_pending
         assert row["items"] == [
             {"display_short_name": "上衣", "color": "黑色", "size": "M"},
             {"display_short_name": "阔腿裤", "color": "白色", "size": "L"},
