@@ -28,7 +28,7 @@ describe("keys（与后端 flow/matrix.py 的常量一一对应）", () => {
       FIELD_KEYS[k].length,
     ]);
     expect(counts).toEqual([
-      ["negotiation", 8, 1, 8],
+      ["negotiation", 9, 1, 8],
       ["promotion", 20, 2, 20],
       ["warehouse", 1, 1, 0],
       ["settlement", 5, 1, 0],

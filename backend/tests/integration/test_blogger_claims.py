@@ -318,8 +318,10 @@ async def test_all_new_cooperation_entries_check_claims_but_old_draft_can_save(
     style = await product_factory.style()
     old, new = await blogger_factory.blogger(), await blogger_factory.blogger()
     draft = await negotiation_factory.negotiation(style=style, blogger=old, pr=flow_users.pr)
+    # 复制权限与旧单保存分别使用独立合作商品，避免非法重单抢先触发判重。
+    rejected_style = await product_factory.style()
     rejected = await negotiation_factory.negotiation(
-        style=style,
+        style=rejected_style,
         blogger=old,
         pr=flow_users.pr,
         status="审核驳回",
