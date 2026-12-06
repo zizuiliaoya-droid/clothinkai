@@ -54,11 +54,13 @@ HOMEPAGE_URL_INVALID = (
 def normalize_homepage_url(raw: str | None) -> str | None:
     """博主主页链接：空 / 只有空白 → None（清空）；合法 → 去首尾空白后的地址；否则 ``ValueError``。
 
-    规则同 ``product/images.py::normalize_external_image_url``（≤ 1024、无空白与控制字符、
-    http / https、host 非空）；那边把空和非法都当 None，这里先自判空，好区分「清空」与「非法」。
+    主页字段仍拒绝内部空白；图片导入的空格编码兼容不适用于主页字段。
+    其余基础URL校验复用图片校验；先自判空，好区分「清空」与「非法」。
     """
     if raw is None or not raw.strip():
         return None
+    if any(ch.isspace() for ch in raw.strip()):
+        raise ValueError(HOMEPAGE_URL_INVALID)
     url = normalize_external_image_url(raw)
     if url is None:
         raise ValueError(HOMEPAGE_URL_INVALID)

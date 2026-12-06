@@ -509,7 +509,7 @@ def _job_notes(outcome: RowOutcome) -> dict[str, Any] | None:
     ):
         return None
     return {
-        "kind": outcome.kind.value,
+        **({"kind": outcome.kind.value} if outcome.report_kind else {}),
         **({"image": outcome.image} if outcome.image else {}),
         "warnings": list(outcome.warnings),
         "filled": [record.to_json() for record in outcome.filled],
