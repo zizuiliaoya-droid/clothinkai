@@ -894,13 +894,15 @@ class TestCreate:
         assert made.pr_id == flow_users.pr_manager.id
 
     async def test_others_in_progress_hint(
-        self, session: AsyncSession, flow_users: Any, world: _World
+        self, session: AsyncSession, flow_users: Any, world: _World, product_factory: Any
     ) -> None:
         """同博主别的 PR 在谈（7c-16）：只提示不拦；只给姓名、状态、更新时间；不含自己的、不含终态。"""
         theirs = await world.make(flow_users.pr2, "老板退回")
         await world.make(flow_users.pr2, "已定稿")
         await world.make(flow_users.pr2, "已取消")
-        await world.make(flow_users.pr, "主管待审")
+        own = await world.make(flow_users.pr, "主管待审")
+        own.style_id = (await product_factory.style()).id
+        await session.flush()
         resp = await NegotiationService(session).create(_create_body(world), flow_users.pr)
         assert resp.status == "草稿"
         assert resp.others_in_progress is not None
@@ -1002,7 +1004,7 @@ class TestEdit:
         self, session: AsyncSession, flow_users: Any, world: _World, monkeypatch: Any
     ) -> None:
         """条件 UPDATE：状态已经不在草稿 / 老板退回（或不是本人）→ 0 行；service 转 409。"""
-        n = await world.make(flow_users.pr, "主管待审")
+        n = await world.make(flow_users.pr2, "主管待审")
         repo = NegotiationRepository(session)
         args = {
             "negotiation_id": n.id,
@@ -1016,9 +1018,9 @@ class TestEdit:
         assert await repo.update_state(**args, pr_id=flow_users.pr2.id) is None
         assert (await repo.update_state(**args, pr_id=flow_users.pr.id)) is not None
 
-        pending = await world.make(flow_users.pr, "主管待审")
+        pending = await world.make(flow_users.pr2, "主管待审")
         final_pending = await world.make(
-            flow_users.pr, "待老板审核", reviewed_by=flow_users.pr_manager.id
+            flow_users.pr2, "待老板审核", reviewed_by=flow_users.pr_manager.id
         )
 
         async def _lost(*_a: Any, **_k: Any) -> None:
@@ -1440,7 +1442,7 @@ class TestTwoLevelReview:
         ]
         own = await svc.get(n.id, flow_users.pr)
         assert own.ui is not None
-        assert set(own.ui["actions"]) == {"edit", "submit", "comment"}
+        assert set(own.ui["actions"]) == {"edit", "submit", "comment", "cancel"}
 
     async def test_final_return(
         self, session: AsyncSession, flow_users: Any, world: _World
@@ -1984,29 +1986,29 @@ class TestReceiverSave:
 class TestReceiverProxy:
     """PR 不在时（Q4、11-57）：主管、代理人、管理员能代录、代确认；确认人另记，建单人仍是谈款 PR。"""
 
+    @pytest.mark.parametrize("who", ["pr_manager", "admin", "pr2"])
     async def test_manager_admin_proxy_confirm_for_pr(
-        self, session: AsyncSession, tenant_a: Any, flow_users: Any, world: _World
+        self, session: AsyncSession, tenant_a: Any, flow_users: Any, world: _World, who: str
     ) -> None:
         await _override(session, tenant_a, flow_users.pr2, "negotiation.review:approve")
         await _override(session, tenant_a, flow_users.pr2, "negotiation_all:read")
         svc = NegotiationService(session)
-        for who in ("pr_manager", "admin", "pr2"):
-            actor = getattr(flow_users, who)
-            n = await _receiver_pending(world, flow_users.pr, flow_users)
-            saved = await svc.save_receiver(
-                n.id, NegotiationReceiverUpdate(receiver_name=f"{who} 代录"), actor
-            )
-            assert saved.receiver_name == f"{who} 代录", who
-            done = await svc.confirm_receiver(n.id, _confirm(), actor)
-            assert (done.status, done.receiver_confirmed_by, done.pr_id) == (
-                "已定稿",
-                actor.id,
-                flow_users.pr.id,
-            ), who
-            row = await _promotion_row(session, done.promotion_id)
-            assert row[0] == flow_users.pr.id, who
-            finalized = [e for e in await _events(session, n.id) if e[0] == "negotiation.finalized"]
-            assert [e[4] for e in finalized] == [actor.id], who
+        actor = getattr(flow_users, who)
+        n = await _receiver_pending(world, flow_users.pr, flow_users)
+        saved = await svc.save_receiver(
+            n.id, NegotiationReceiverUpdate(receiver_name=f"{who} 代录"), actor
+        )
+        assert saved.receiver_name == f"{who} 代录", who
+        done = await svc.confirm_receiver(n.id, _confirm(), actor)
+        assert (done.status, done.receiver_confirmed_by, done.pr_id) == (
+            "已定稿",
+            actor.id,
+            flow_users.pr.id,
+        ), who
+        row = await _promotion_row(session, done.promotion_id)
+        assert row[0] == flow_users.pr.id, who
+        finalized = [e for e in await _events(session, n.id) if e[0] == "negotiation.finalized"]
+        assert [e[4] for e in finalized] == [actor.id], who
 
     async def test_other_pr_not_owner(
         self, session: AsyncSession, tenant_a: Any, flow_users: Any, world: _World
@@ -2191,8 +2193,9 @@ class TestReceiverReassignRace:
         nid, line_id = n.id, n.line_id
         if change == "finalized":
             other = await promotion_factory.promotion(
-                style=world.style, blogger=world.blogger, pr=flow_users.pr
+                style=world.style, blogger=world.blogger, pr=flow_users.pr2
             )
+            # 模拟重读状态的 CAS 错误，另一份合作不占当前 PR 的判重维度。
             self._change_after_load(
                 monkeypatch, "status = '已定稿', promotion_id = :p", {"p": other.id}
             )

@@ -46,3 +46,12 @@ def test_template_and_manual_parser_include_optional_creator_url():
         None,
     )
     assert parsed["douyin_creator_url"] == "https://creator.douyin.com/a"
+
+
+@pytest.mark.parametrize("schema", [BloggerCreate, BloggerUpdate])
+@pytest.mark.parametrize("field", ["homepage_url", "douyin_creator_url"])
+def test_blogger_profile_urls_do_not_use_image_space_encoding(schema, field):
+    with pytest.raises(ValidationError):
+        schema(
+            xiaohongshu_id="a", nickname="A", platform="抖音", **{field: "https://a.com/with space"}
+        )

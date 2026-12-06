@@ -22,6 +22,7 @@ export function GoodsImages({ images, displayName, size = 40 }: Props) {
         <StyleImageThumbnail
           key={img.style_id}
           src={img.url}
+          fallbackSrc={img.fallback_url}
           alt={`${displayName} · ${img.style_code}`}
           size={size}
           emptyText

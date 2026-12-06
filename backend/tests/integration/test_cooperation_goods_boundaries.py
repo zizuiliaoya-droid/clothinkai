@@ -344,13 +344,13 @@ async def test_explicit_no_goods_and_legacy_fallback_never_infer_a_suit(
     blogger = await blogger_factory.blogger()
     await _goods(session, tenant_a, flow_users.admin, (a, "80"), (b, "90"))
     service = PromotionService(session)
-    legacy = await service.create_promotion(_payload(a, sku, blogger), flow_users.pr_manager)
+    legacy = await service.create_promotion(_payload(a, sku, blogger), flow_users.admin)
     assert legacy.goods_main_id is None and legacy.cost_snapshot == Decimal("30")
     single = await _goods(session, tenant_a, flow_users.admin, (a, "40"))
     explicit = await service.create_promotion(
         _payload(a, sku, blogger, goods_main_id=None), flow_users.pr_manager
     )
-    inferred = await service.create_promotion(_payload(a, sku, blogger), flow_users.pr_manager)
+    inferred = await service.create_promotion(_payload(a, sku, blogger), flow_users.pr)
     assert explicit.goods_main_id is None and explicit.cost_snapshot == Decimal("30")
     assert inferred.goods_main_id == single.id and inferred.cost_snapshot == Decimal("40")
     assert {item.style_id for item in explicit.goods_members} == {a.id}
@@ -388,7 +388,7 @@ async def test_promotion_sales_snapshot_preserves_explicit_none_and_unrelated_ed
             blogger,
             goods_main_id=suit.id,
         ),
-        flow_users.pr_manager,
+        flow_users.admin,
     )
     empty = await service.create_promotion(
         _payload(

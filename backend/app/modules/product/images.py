@@ -15,7 +15,7 @@ import logging
 import unicodedata
 from dataclasses import dataclass
 from typing import Literal
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit, urlunsplit
 
 from app.core.attachment import attachment_service
 
@@ -53,7 +53,7 @@ def resolve_style_image(
 def normalize_external_image_url(raw: object) -> str | None:
     """外部图片链接：合法返回去首尾空白后的地址，否则 None。
 
-    规则：去首尾空白；长度 ≤ 1024；不含空白与控制字符；``urlsplit`` 后 scheme 是
+    规则：去首尾空白；编码路径和参数内空格/中文，保留已有%转义；长度 ≤ 1024；拒绝控制字符；scheme 是
     http / https（不区分大小写）且 host 非空。``javascript:``、``data:``、``ftp://`` 一律不收。
     """
     if not isinstance(raw, str):
@@ -61,7 +61,7 @@ def normalize_external_image_url(raw: object) -> str | None:
     url = raw.strip()
     if not url or len(url) > EXTERNAL_IMAGE_URL_MAX_LEN:
         return None
-    if any(ch.isspace() or unicodedata.category(ch) == "Cc" for ch in url):
+    if any(unicodedata.category(ch) == "Cc" for ch in url):
         return None
     try:
         parts = urlsplit(url)
@@ -69,7 +69,18 @@ def normalize_external_image_url(raw: object) -> str | None:
         return None
     if parts.scheme.lower() not in _ALLOWED_SCHEMES or not parts.hostname:
         return None
-    return url
+    if any(ch.isspace() for ch in parts.netloc) or parts.username or parts.password:
+        return None
+    url = urlunsplit(
+        (
+            url.split(":", 1)[0],
+            parts.netloc,
+            quote(parts.path, safe="/%:@!$&'()*+,;=-._~"),
+            quote(parts.query, safe="%=&/:?@!$'()*+,;~-._"),
+            quote(parts.fragment, safe="%"),
+        )
+    )
+    return url if len(url) <= EXTERNAL_IMAGE_URL_MAX_LEN else None
 
 
 def image_stem(filename: str) -> str:

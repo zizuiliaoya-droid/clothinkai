@@ -227,6 +227,10 @@ def _sku(**kw: Any) -> SimpleNamespace:
         "purchase_price": Decimal("55.00"),
         "tag_price": None,
         "sourcing_type": "采购",
+        "other_attribute_1": None,
+        "other_attribute_2": None,
+        "other_attribute_3": None,
+        "supplier_name": None,
     }
     base.update(kw)
     return SimpleNamespace(**base)
@@ -284,6 +288,13 @@ class TestStyleSkuGoodsAppliers:
             values = _SKU.current_values(_sku(sourcing_type=sourcing), [s.name for s in _SKU.specs])
             assert values["sourcing_type"] == sourcing
             assert values["purchase_price"] == "55.00"
+            for field in (
+                "other_attribute_1",
+                "other_attribute_2",
+                "other_attribute_3",
+                "supplier_name",
+            ):
+                assert values[field] is None
 
     async def test_self_produced_without_cost_can_write_base_price(self) -> None:
         """不调 validate_sku_sourcing_price：自产、没有成本价的 SKU 也能写基本售价（N8）。"""

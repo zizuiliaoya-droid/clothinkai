@@ -55,6 +55,9 @@ export interface ImportJobImageNote {
 
 /** GET /api/imports/batches/{id}/notes：安全失败原因与附加明细，不含原始数据。 */
 export interface ImportJobNote {
+  kind?: string | null;
+  correction?: { style_code: string; sku_code: string; color: string | null; size: string | null; can_correct: boolean } | null;
+  corrections?: { action: string; reason: string; at: string }[];
   row_number: number;
   status: ImportJobStatus;
   error_detail: string | null;

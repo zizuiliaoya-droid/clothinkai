@@ -208,6 +208,7 @@ export function NegotiationPage() {
           onClick: (action) =>
             action.missing?.length ? openEdit(record, action.missing) : submitMutation.mutate(record),
         },
+        cancel: {label: "取消本次合作", danger: true, onClick: () => {closeLine(); setLineRow(record);}},
         manager_review: { label: "主管审核", onClick: open("manager_review") },
         final_review: { label: "老板审核", onClick: open("final_review") },
         receiver_save: { label: record.selection_pending ? "补齐选款和收货信息" : "录收货信息", onClick: open("receiver") },

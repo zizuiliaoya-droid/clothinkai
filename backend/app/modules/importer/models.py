@@ -37,6 +37,7 @@ from app.core.db import TenantScopedModel
 # FK 目标 user 表：Celery 路径（只 import app.tasks.import_tasks）不会经过 auth 模块，
 # 不显式 import 的话 flush ImportConflict 时 NoReferencedTableError（台账）
 from app.modules.auth import models as _auth_models  # noqa: F401
+from app.modules.product import dict_models as _dict_models  # noqa: F401
 
 # ---------------------------------------------------------------------------
 # ImportBatch（导入批次）
@@ -142,6 +143,9 @@ class ImportJob(TenantScopedModel):
     )
     row_number: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False)
+    corrections: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
+    )
     raw_data: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     error_detail: Mapped[str | None] = mapped_column(Text, nullable=True)
     target_resource_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)

@@ -61,6 +61,7 @@ _DEFAULT_COLUMNS: list[dict[str, Any]] = [
     },
     {"source_col": "笔记标题", "target_field": "note_title", "type": "str"},
     {"source_col": "备注", "target_field": "remark", "type": "str"},
+    {"source_col": "再次合作说明", "target_field": "repeat_reason", "type": "str"},
 ]
 
 _REQUIRED: tuple[tuple[str, str], ...] = (
@@ -232,6 +233,27 @@ class PromotionImportAdapter:
                 raise RowValidationError(f"SKU编码 {parsed['sku_code']} 不存在")
             sku_id = sku.id
 
+        if actor_id is not None:
+            from app.core.exceptions import AppException
+            from app.modules.negotiation.cooperation_guard import check_cooperation
+
+            try:
+                await check_cooperation(
+                    session,
+                    tenant_id=tenant_id,
+                    pr_id=actor_id,
+                    blogger_id=blogger.id,
+                    style_id=style.id,
+                    goods_main_id=None,
+                    repeat_reason=parsed.get("repeat_reason"),
+                )
+            except AppException as exc:
+                if exc.code not in {"COOPERATION_DUPLICATE", "COOPERATION_REPEAT_REQUIRED"}:
+                    raise
+                existing = exc.details
+                raise RowValidationError(
+                    f"{exc.message}；已有{existing['kind']}单 {existing['id']}（{existing['status']}）"
+                ) from exc
         # 2) internal_code 生成（tenant_code 缓存 + FB2 原子序列）
         tenant_code = await self._get_tenant_code(session, tenant_id)
         sequence = await promotions.next_internal_sequence(
@@ -253,6 +275,7 @@ class PromotionImportAdapter:
             style_code_snapshot=style.style_code,
             style_short_name_snapshot=style.short_name or style.style_name,
             quote_amount=parsed["quote_amount"],
+            repeat_reason=parsed.get("repeat_reason"),
             cost_snapshot=parsed.get("cost_snapshot"),
             platform=parsed.get("platform") or "小红书",
             content_category=parsed.get("content_category") or blogger.content_category,

@@ -109,6 +109,8 @@ class Style(TenantScopedModel):
 
     业务通过 ``AttachmentService.get_public_url(key)`` 解析为公开 URL。
     若为 None 则前端使用占位图。"""
+    previous_image_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    previous_image_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     external_image_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     """聚水潭导出「图片」列的外部链接（058，8a-4）。只经导入与冲突裁决写入，
     服务端任何环节都不请求这个地址（设计 §7.4）。"""
@@ -163,6 +165,10 @@ class Sku(TenantScopedModel):
         ForeignKey("style.id", ondelete="RESTRICT"),
         nullable=False,
     )
+    other_attribute_1: Mapped[str | None] = mapped_column(Text, nullable=True)
+    other_attribute_2: Mapped[str | None] = mapped_column(Text, nullable=True)
+    other_attribute_3: Mapped[str | None] = mapped_column(Text, nullable=True)
+    supplier_name: Mapped[str | None] = mapped_column(Text, nullable=True)
     sku_code: Mapped[str] = mapped_column(String(64), nullable=False)
     color: Mapped[str] = mapped_column(String(64), nullable=False)
     size: Mapped[str] = mapped_column(String(32), nullable=False)

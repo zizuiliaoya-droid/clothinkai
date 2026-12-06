@@ -7,6 +7,7 @@ import type { PromotionCreate } from "@/features/promotion/types";
  */
 export function buildCreatePayload(values: Record<string, unknown>): PromotionCreate {
   return {
+    ...(values.repeat_cooperation && typeof values.repeat_reason === "string" && values.repeat_reason.trim() ? {repeat_reason: values.repeat_reason.trim()} : {}),
     style_id: values.style_id as string,
     goods_main_id: (values.goods_main_id as string) || null,
     blogger_id: values.blogger_id as string,

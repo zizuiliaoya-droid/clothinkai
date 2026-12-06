@@ -27,6 +27,8 @@ from app.modules.auth.deps import (
     SessionDep,
     require_permission,
 )
+from app.modules.negotiation.conditions import CooperationConditionsService
+from app.modules.negotiation.schemas import CooperationConditionsRequest
 from app.modules.promotion.deps import PromotionServiceDep
 from app.modules.promotion.enums import (
     PublishStatus,
@@ -710,3 +712,14 @@ async def blogger_retrospectives(
 
 
 __all__ = ["router"]
+
+
+@router.post("/{identity}/conditions")
+async def change_cooperation_conditions(
+    identity: UUID,
+    payload: CooperationConditionsRequest,
+    session: SessionDep,
+    user: CurrentActiveUser,
+) -> dict[str, bool]:
+    await CooperationConditionsService(session).change("promotion", identity, payload, user)
+    return {"ok": True}

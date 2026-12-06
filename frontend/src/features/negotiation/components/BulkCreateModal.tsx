@@ -118,7 +118,7 @@ export function BulkCreateModal({open, onClose, onEdit, initial}: Props) {
         const duplicate = goods && seenGoods.has(goods);
         if (goods) seenGoods.add(goods);
         if (row.result?.status === "success" || row.uncertain) return row;
-        const reason = row.preparationError || (duplicate ? "相同商品/套装已在本组，请保留一行；新轮次另建一组" : null);
+        const reason = row.preparationError || (duplicate ? "相同商品/套装已在本组，请保留一行；历史完结后需明确填写再次合作说明" : null);
         return reason ? {...row, result: localResult(row.key, reason)} : row.result?.code === "NOT_EXECUTED" ? {...row, result: undefined} : row;
       });
       const candidates = working.filter(row => !row.uncertain && row.result?.status !== "success" && !row.preparationError && row.result?.code !== "NOT_EXECUTED");
@@ -175,7 +175,7 @@ export function BulkCreateModal({open, onClose, onEdit, initial}: Props) {
           if (v == null) delete payload.quote_amount; else payload.quote_amount = String(v);
           updateRow(row.key, {payload, result: undefined});
         }} />},
-        {title: "逐行结果", key: "result", render: (_, row) => <>{row.preparationError || resultLabel(row.result, row.uncertain)}{row.result?.negotiation_id && <div>单据 ID：{row.result.negotiation_id}</div>}</>},
+        {title: "逐行结果", key: "result", render: (_, row) => <>{row.preparationError || resultLabel(row.result, row.uncertain)}{row.result?.existing_cooperation && <div><a target="_blank" rel="noopener noreferrer" href={`/${row.result.existing_cooperation.kind}s?id=${row.result.existing_cooperation.id}`}>打开已有合作（{row.result.existing_cooperation.status}）</a></div>}{row.result?.negotiation_id && <div>单据 ID：{row.result.negotiation_id}</div>}</>},
         {title: "操作", key: "action", width: 170, render: (_, row) => <Space>
           {row.result?.status === "success" ? <Button size="small" disabled={!row.result.negotiation?.ui?.actions?.edit || row.result.negotiation.ui.actions.edit.state !== "enabled" || readonly} onClick={() => {if (row.result?.negotiation) onEdit(row.result.negotiation);}}>编辑已建单</Button> : <>
             <Button size="small" disabled={busy || readonly || row.uncertain} onClick={() => setEditor({key: row.key, target: {editing: null, prepared: {values: draftValues(row.payload), members: row.members, styleLabel: row.title, bloggerLabel: row.bloggerLabel}}})}>编辑此行</Button>

@@ -458,6 +458,15 @@ class StyleService:
             main_image_key=style.main_image_key,
             main_image_url=main_url,
             external_image_url=style.external_image_url,
+            image_fallback_url=(
+                fallback.url
+                if (
+                    fallback := resolve_style_image(
+                        style.previous_image_key, style.previous_image_url
+                    )
+                )
+                else None
+            ),
             image_url=image.url if image is not None else None,
             image_source=image.source if image is not None else None,
             remark=style.remark,
@@ -570,7 +579,16 @@ class SkuService:
         can_see_purchase = can_read_field("sku", "purchase_price", ctx)
         items = [
             CostTableRow(
+                other_attribute_1=r.other_attribute_1,
+                other_attribute_2=r.other_attribute_2,
+                other_attribute_3=r.other_attribute_3,
+                supplier_name=r.supplier_name,
                 sku_id=r.sku_id,
+                image_fallback_url=(
+                    fallback.url
+                    if (fallback := resolve_style_image(r.previous_image_key, r.previous_image_url))
+                    else None
+                ),
                 style_id=r.style_id,
                 image_key=r.main_image_key,
                 # 图片列用签名 URL / 外部链接，不再把 R2 key 当 src（修 S8，8a-2）
@@ -802,6 +820,10 @@ class SkuService:
         return SkuResponse(
             id=sku.id,
             style_id=sku.style_id,
+            other_attribute_1=sku.other_attribute_1,
+            other_attribute_2=sku.other_attribute_2,
+            other_attribute_3=sku.other_attribute_3,
+            supplier_name=sku.supplier_name,
             sku_code=sku.sku_code,
             color=sku.color,
             size=sku.size,

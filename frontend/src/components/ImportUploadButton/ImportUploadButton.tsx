@@ -18,6 +18,7 @@ interface Props {
   invalidateKeys?: (string | number)[][];
   /** 模板列名提示（可选，展示在弹窗里帮助用户对齐表头）。 */
   templateColumns?: string[];
+  templateVariant?: "jst";
   /** 列说明弹窗里的提示语（可选；不传保留原文案）。 */
   columnsNote?: string;
   /** 上传成功后回调（可选），参数为新建的批次 id。 */
@@ -45,6 +46,7 @@ export function ImportUploadButton({
   label = "导入 Excel",
   invalidateKeys = [],
   templateColumns,
+  templateVariant,
   columnsNote = DEFAULT_COLUMNS_NOTE,
   onUploaded,
   onExistingBatch,
@@ -59,11 +61,11 @@ export function ImportUploadButton({
   const downloadTemplate = async () => {
     setDownloading(true);
     try {
-      const blob = await downloadImportTemplate(source);
+      const blob = await downloadImportTemplate(source, templateVariant);
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `${source}-template.xlsx`;
+      link.download = templateVariant === "jst" ? "聚水潭商品资料-空模板.xlsx" : `${source}-template.xlsx`;
       link.click();
       URL.revokeObjectURL(url);
     } catch (err) {
@@ -136,7 +138,7 @@ export function ImportUploadButton({
       </Upload>
       {["manual_style_sku", "manual_blogger", "manual_promotion", "manual_blogger_work", "manual_blogger_audience"].includes(source) && (
         <Button icon={<DownloadOutlined />} size={size} loading={downloading} onClick={() => void downloadTemplate()}>
-          下载空模板
+          {templateVariant === "jst" ? "下载聚水潭空模板" : "下载空模板"}
         </Button>
       )}
       {templateColumns?.length ? (

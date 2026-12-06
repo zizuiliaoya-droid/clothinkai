@@ -27,10 +27,10 @@ export async function getImportAccess(): Promise<ImportSourceAccess[]> {
 }
 
 /** 当前租户实际字段映射生成的空模板，首个工作表无示例业务行。 */
-export async function downloadImportTemplate(source: string): Promise<Blob> {
+export async function downloadImportTemplate(source: string, template?: "jst"): Promise<Blob> {
   const resp = await apiClient.get(
     `/api/imports/sources/${encodeURIComponent(source)}/template`,
-    { responseType: "blob" }
+    { responseType: "blob", params: template ? { template } : undefined }
   );
   return resp.data as Blob;
 }
@@ -210,4 +210,10 @@ export async function getActiveFieldMapping(
     { params: { source } }
   );
   return resp.data;
+}
+
+export async function correctImportRow(batchId: string, rowNumber: number, payload: {
+  action: "correct" | "skip"; color?: string; size?: string; reason: string;
+}): Promise<ImportBatch> {
+  return (await apiClient.post<ImportBatch>(`/api/imports/batches/${batchId}/rows/${rowNumber}/correct`, payload)).data;
 }

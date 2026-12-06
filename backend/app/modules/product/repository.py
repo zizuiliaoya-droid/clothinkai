@@ -330,6 +330,10 @@ class SkuRepository:
                 Sku.sku_code,
                 Sku.color,
                 Sku.size,
+                Sku.other_attribute_1,
+                Sku.other_attribute_2,
+                Sku.other_attribute_3,
+                Sku.supplier_name,
                 Sku.base_price,
                 Sku.cost_price,
                 Sku.purchase_price,
@@ -342,6 +346,8 @@ class SkuRepository:
                 main_goods.c.goods_short_name.label("short_name"),
                 Style.main_image_key,
                 Style.external_image_url,
+                Style.previous_image_key,
+                Style.previous_image_url,
                 Brand.brand_name,
             )
             .select_from(Sku)

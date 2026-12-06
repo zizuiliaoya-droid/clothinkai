@@ -310,6 +310,15 @@ def kinds_runner(engine: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
 @pytest.mark.integration
 @pytest.mark.asyncio
 class TestRunnerRowKinds:
+    async def test_row_kind_note_requires_explicit_opt_in(self) -> None:
+        from app.modules.importer.outcome import RowKind, RowOutcome
+        from app.tasks.import_tasks import _job_notes
+
+        legacy = RowOutcome(resource_id=None, kind=RowKind.UPDATED, warnings=["提示"])
+        assert _job_notes(legacy) == {"warnings": ["提示"], "filled": []}
+        jst = RowOutcome(resource_id=None, kind=RowKind.UPDATED, report_kind=True)
+        assert _job_notes(jst) == {"kind": "updated", "warnings": [], "filled": []}
+
     async def test_no_failed_rows_is_completed(self, kinds_runner: Any, monkeypatch) -> None:
         """全是补空 / 跳过 / 冲突、没有失败行 → completed（旧逻辑 imported == 0 会判失败）。"""
         Maker = kinds_runner

@@ -47,6 +47,7 @@ class LineEventType(str, Enum):
     NEGOTIATION_FINALIZED = "negotiation.finalized"
     NEGOTIATION_REASSIGNED = "negotiation.reassigned"
     NEGOTIATION_CANCELLED = "negotiation.cancelled"
+    COOPERATION_CONDITIONS_CHANGED = "cooperation.conditions_changed"
     # 留言
     LINE_COMMENT = "line.comment"
     # 推广
@@ -127,6 +128,7 @@ _GROUP_MEMBERS: dict[str, tuple[LineEventType, ...]] = {
         _T.NEGOTIATION_FINALIZED,
         _T.NEGOTIATION_REASSIGNED,
         _T.NEGOTIATION_CANCELLED,
+        _T.COOPERATION_CONDITIONS_CHANGED,
     ),
     "comment": (_T.LINE_COMMENT,),
     "promotion": (
@@ -210,10 +212,12 @@ _Q: tuple[str, str] = ("promotion", "quote_amount")
 # 加 payload 键要先登记到这里，否则读接口看不到（``tests/flow_event_helpers.assert_payload_registered`` 守写入侧）。
 # 值：``(entity, field)`` = 过这条字段规则；``None`` = 跟着分组走（过了第 2 层就能看）；``CONTAINER`` = 内层再查。
 PAYLOAD_FIELD_RULES: dict[str, tuple[str, str] | PayloadContainer | None] = {
+    "conditions_pending": None,
     "snapshot": CONTAINER,
     "diff": CONTAINER,
     # 金额与收件
     "quote_amount": _Q,
+    "cost_snapshot": ("promotion", "cost_snapshot"),
     "account_snapshot": None,  # 内层价格由 filter_payload 的专用分支裁剪，包括 diff。
     "payable": _Q,
     "receiver_name": ("promotion", "receiver_name"),

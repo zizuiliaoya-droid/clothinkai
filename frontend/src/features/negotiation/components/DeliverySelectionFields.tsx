@@ -1,5 +1,5 @@
 import {useEffect, useMemo} from "react";
-import {Alert, Select, Space, Typography} from "antd";
+import {Alert, Checkbox, Input, Select, Space, Typography} from "antd";
 import {useQueries, useQuery} from "@tanstack/react-query";
 import {CooperationGoodsSelect} from "@/components/RemoteSelect/CooperationGoodsSelect";
 import {getCooperationGoods, listSkusByStyle} from "@/features/product/api";
@@ -55,6 +55,10 @@ export function DeliverySelectionFields({row, value, onChange, disabled, showMis
         onChange={skuId => value && onChange({...value, items: value.items.map(i => i.style_id === m.id ? {...i, sku_id: skuId ?? null} : i)})} />
       {showMissing && !value?.items.find(i => i.style_id === m.id)?.sku_id && <Typography.Text type="danger">请补齐 {m.label} 的颜色尺码</Typography.Text>}
     </label>)}
+    {value?.style_id && <>
+      <Checkbox disabled={disabled} checked={value.repeat_reason != null} onChange={e => onChange({...value, repeat_reason: e.target.checked ? "" : undefined})}>已完结历史的再次合作</Checkbox>
+      {value.repeat_reason != null && <Input.TextArea aria-label="再次合作说明" maxLength={1000} placeholder="填写本轮再次合作说明" value={value.repeat_reason} disabled={disabled} onChange={e => onChange({...value, repeat_reason: e.target.value})} />}
+    </>}
     <Typography.Text type="secondary">由对接 PR 补齐后生成推广单，主管核对后推送仓库。套装每件衣服分别选尺码；本份已审批费用保持不变。</Typography.Text>
   </Space>;
 }

@@ -4,6 +4,7 @@ import type { Negotiation, NegotiationCreate, NegotiationFinalReviewRequest, Neg
 export type BulkAction = "submit" | "review" | "final-review" | "confirm-receiver";
 export type BulkActionPayload = NegotiationReviewRequest | NegotiationFinalReviewRequest | NegotiationReceiverConfirm | Record<string, never>;
 export interface BulkResult {
+  existing_cooperation?: {kind: "negotiation" | "promotion"; id: string; status: string; created_at: string} | null;
   row_key: string;
   negotiation_id: string | null;
   status: "success" | "skipped" | "failed";

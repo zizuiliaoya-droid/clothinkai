@@ -11,10 +11,10 @@ vi.mock("@/features/import/api", () => ({
   uploadImportFile: vi.fn(),
 }));
 
-function show(source: string) {
+function show(source: string, templateVariant?: "jst") {
   return render(
     <QueryClientProvider client={new QueryClient()}>
-      <ImportUploadButton source={source} />
+      <ImportUploadButton source={source} templateVariant={templateVariant} />
     </QueryClientProvider>
   );
 }
@@ -23,16 +23,24 @@ describe("空白导入模板", () => {
   beforeEach(() => { vi.clearAllMocks(); });
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-  it.each(["manual_style_sku", "manual_blogger", "manual_promotion", "manual_blogger_work", "manual_blogger_audience"])("%s 可下载对应来源的文件", async (source) => {
+  const templateCases: [string, "jst" | undefined][] = [
+    ["manual_style_sku", undefined], ["manual_blogger", undefined],
+    ["manual_promotion", undefined], ["manual_blogger_work", undefined],
+    ["manual_blogger_audience", undefined], ["manual_style_sku", "jst"],
+  ];
+  it.each(templateCases)("%s / %s 下载明确来源和模板类型的文件", async (source, templateVariant) => {
     vi.mocked(downloadImportTemplate).mockResolvedValue(new Blob(["xlsx"]));
     const create = vi.fn().mockReturnValue("blob:template");
     const revoke = vi.fn();
     vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke }));
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    show(source);
-    fireEvent.click(screen.getByRole("button", { name: /下载空模板/ }));
-    await waitFor(() => expect(downloadImportTemplate).toHaveBeenCalledWith(source));
+    show(source, templateVariant);
+    fireEvent.click(screen.getByRole("button", { name: templateVariant === "jst" ? /下载聚水潭空模板/ : /下载空模板/ }));
+    await waitFor(() => expect(downloadImportTemplate).toHaveBeenCalledWith(source, templateVariant));
+    expect(downloadImportTemplate).toHaveBeenCalledOnce();
     await waitFor(() => expect(click).toHaveBeenCalledOnce());
+    expect(click.mock.contexts[0]).toHaveAttribute("download", templateVariant === "jst"
+      ? "聚水潭商品资料-空模板.xlsx" : `${source}-template.xlsx`);
     expect(revoke).toHaveBeenCalledWith("blob:template");
     click.mockRestore();
   });

@@ -72,6 +72,8 @@ class FilledRecord:
 class RowOutcome:
     resource_id: UUID | None
     kind: RowKind
+    report_kind: bool = False
+    image: dict[str, str] | None = None
     warnings: list[str] = field(default_factory=list)
     filled: list[FilledRecord] = field(
         default_factory=list

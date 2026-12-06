@@ -120,6 +120,7 @@ class GoodsItemIn(BaseModel):
 
 
 class PromotionCreate(PromotionBase):
+    repeat_reason: str | None = Field(default=None, min_length=1, max_length=1000)
     """创建入参。"""
 
     cooperation_mode: CooperationMode
@@ -204,6 +205,7 @@ class PromotionPaymentQrBindRequest(BaseModel):
 
 
 class PromotionWarehouseWaybillRequest(BaseModel):
+    expected_conditions_changed_at: AwareDatetime | None = None
     """仓库回填 / 改快递信息（流程线 S5 / S6）。旧 body 只传 ``waybill`` 会 422（前后端同一个 PR 上线）。
 
     ``shipped_at`` 不传 = 现在；要带时区（不带的无法判断「不晚于现在」），晚于现在在 service 里 422。
@@ -589,6 +591,12 @@ class PlatformPostResponse(BaseModel):
 
 
 class PromotionResponse(BaseModel):
+    can_adjust_conditions: bool = False
+    can_confirm_conditions: bool = False
+    repeat_reason: str | None = None
+    approved_conditions: dict[str, Any] | None = None
+    pending_conditions: dict[str, Any] | None = None
+    conditions_changed_at: datetime | None = None
     account_snapshot: AccountSnapshot | None = None
     fulfillment: FulfillmentSummary | None = None
     stage: str | None = None
@@ -877,6 +885,9 @@ class WarehouseShipmentItem(BaseModel):
 
 
 class WarehouseShipmentRow(BaseModel):
+    cooperation_mode: str | None = None
+    conditions_changed_at: datetime | None = None
+    conditions_pending: bool = False
     """仓库行投影（7.4）：仓库从任何接口都拿不到整张推广单。
 
     没有博主、平台、发布链接、金额、收款码、``source_extra``（矩阵里对仓库都是「隐」）；

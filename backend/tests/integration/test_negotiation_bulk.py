@@ -198,7 +198,8 @@ async def test_item_rolls_back_after_event_and_next_row_can_create(
 ):
     uid, tid = flow_users.pr.id, flow_users.tenant.id
     payload = await ready_payload(product_factory, blogger_factory)
-    body = create_body({**payload, "remark": "fail-after-event"}, payload)
+    other_payload = await ready_payload(product_factory, blogger_factory)
+    body = create_body({**payload, "remark": "fail-after-event"}, other_payload)
     original = LineEventRepository.append
 
     async def fail_once(repo, **kwargs):

@@ -79,6 +79,15 @@ def goods_images(item_rows: Sequence[Mapping[str, Any]]) -> builtins.list[GoodsI
                     style_id=row["style_id"],
                     style_code=row["style_code"],
                     url=image.url,
+                    fallback_url=(
+                        fallback.url
+                        if (
+                            fallback := resolve_style_image(
+                                row.get("previous_image_key"), row.get("previous_image_url")
+                            )
+                        )
+                        else None
+                    ),
                     source=image.source,
                 )
             )

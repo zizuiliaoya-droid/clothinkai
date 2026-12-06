@@ -79,6 +79,7 @@ class GoodsStyleItemResponse(BaseModel):
 
 
 class GoodsImage(BaseModel):
+    fallback_url: str | None = None
     """商品图的一张：来自某个成员款式（``resolve_style_image``）。"""
 
     style_id: UUID

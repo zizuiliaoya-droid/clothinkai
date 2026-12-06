@@ -18,6 +18,12 @@ export function useNegotiationFeedback() {
 
   /** 422 缺项 → 返回 missing 交给弹窗标红；其余弹 message（403 缺 scope / 409 顺带刷新），返回 null。 */
   const handleError = (err: unknown): GateMissingItem[] | null => {
+    const duplicate = (err as {response?: {data?: {code?: string; message?: string; details?: {kind?: string; id?: string; status?: string; created_at?: string}}}})?.response?.data;
+    if (duplicate?.code?.startsWith("COOPERATION_") && duplicate.details?.id && ["negotiation", "promotion"].includes(duplicate.details.kind ?? "")) {
+      Modal.info({title: duplicate.message, content: `${duplicate.details.status ?? ""} · ${duplicate.details.created_at?.slice(0, 10) ?? ""}`,
+        okText: "打开已有单据", onOk: () => window.open(`/${duplicate.details!.kind}s?id=${encodeURIComponent(duplicate.details!.id!)}`, "_blank", "noopener")});
+      return null;
+    }
     const outcome = flowErrorOutcome(err);
     if (outcome.kind === "gate") return outcome.missing;
     message.error(outcome.text);

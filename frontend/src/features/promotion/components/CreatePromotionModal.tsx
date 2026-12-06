@@ -1,3 +1,5 @@
+import {useNegotiationFeedback} from "@/features/negotiation/components/useNegotiationFeedback";
+import {RepeatCooperationFields} from "@/features/negotiation/components/RepeatCooperationFields";
 import { useEffect, useState } from "react";
 import {
   Checkbox,
@@ -18,7 +20,6 @@ import type { PromotionCreate } from "@/features/promotion/types";
 import { listGoodsForStyle, type GoodsOption } from "@/features/product/api";
 import { goodsNameLabel } from "@/features/promotion/goodsLabel";
 import { COOPERATION_MODES, COOPERATION_MODE_HINT } from "@/features/promotion/listConstants";
-import { extractErrorMessage } from "@/services/apiClient";
 import { BloggerSelect } from "@/components/RemoteSelect/BloggerSelect";
 import { StyleSelect } from "@/components/RemoteSelect/StyleSelect";
 import { PLATFORMS } from "@/features/common/platforms";
@@ -31,6 +32,7 @@ type Props = {
 /** 新建推广。 */
 export function CreatePromotionModal({ open, onClose }: Props) {
   const qc = useQueryClient();
+  const {handleError} = useNegotiationFeedback();
   const [form] = Form.useForm();
   // 新建推广时选中的款式 → 拉它归属的商品。只有一个就自动填，多个才需要人工选。
   const [formStyleId, setFormStyleId] = useState<string | null>(null);
@@ -69,7 +71,7 @@ export function CreatePromotionModal({ open, onClose }: Props) {
       form.resetFields();
       void qc.invalidateQueries({ queryKey: ["promotions"] });
     },
-    onError: (err) => message.error(extractErrorMessage(err)),
+    onError: (err) => { handleError(err); },
   });
 
   function handleCreate(values: Record<string, unknown>) {
@@ -169,6 +171,7 @@ export function CreatePromotionModal({ open, onClose }: Props) {
         <Form.Item name="note_title" label="笔记标题">
           <Input placeholder="笔记标题（可选）" />
         </Form.Item>
+        <RepeatCooperationFields />
         <Form.Item name="remark" label="备注">
           <Input.TextArea rows={2} placeholder="备注（可选）" />
         </Form.Item>

@@ -29,6 +29,7 @@ from uuid import UUID
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.importer.adapters.jst import JST_TEXT_FIELDS, is_jst_row, parse_jst_row
 from app.modules.importer.adapters.style_sku_goods import (
     GoodsAction,
     create_single_goods,
@@ -217,6 +218,8 @@ class StyleSkuImportAdapter:
 
     def parse_row(self, row: dict[str, Any], mapping: FieldMapping | None) -> dict[str, Any]:
         """按映射（或内置默认）取值：占位符当没给值、主列没值再试别名；类型由目录定。"""
+        if is_jst_row(row):
+            return parse_jst_row(row)
         parsed: dict[str, Any] = {}
         for col in self.effective_columns(mapping):
             target = str(col["target_field"])
@@ -282,6 +285,8 @@ class StyleSkuImportAdapter:
         """
         out = dict(parsed)
         warnings: list[str] = []
+        if parsed.get("_jst") and not parsed.get("goods_short_name"):
+            warnings.append("商品简称为空：已有名称保留；新建名称暂用款号，请完善")
         short = out.get("goods_short_name")
         if short and len(short) > GOODS_SHORT_NAME_MAX_LEN:
             out["goods_short_name"] = None
@@ -369,7 +374,11 @@ class StyleSkuImportAdapter:
         行类别按「冲突 > 新增 > 已覆盖 > 补空 > 重复已跳过」合成；``resource_id`` 记 SKU id。
         键冲突与「商品名称仅新建时写入」在三种策略下都一样（J55）。不自行 commit。
         """
-        rule = rule_for(ctx.source)
+        rule = (
+            DuplicateRule(DuplicatePolicy.OVERWRITE, key="款号；SKU 编码")
+            if parsed.get("_jst")
+            else rule_for(ctx.source)
+        )
         parsed, warnings, brand = await self.sanitize_optional(parsed, session=session, ctx=ctx)
         row = _Row(self, session, ctx, rule, parsed, brand, warnings)
 
@@ -386,7 +395,7 @@ class StyleSkuImportAdapter:
             await row.existing(
                 _STYLE,
                 style.id,
-                {"external_image_url": parsed.get("external_image_url")},
+                row.style_incoming(),
                 key=style.style_code,
                 label=_style_label(style),
                 gone=f"款式 {style.style_code} 在导入期间被删除，请重试",
@@ -407,6 +416,8 @@ class StyleSkuImportAdapter:
             kind=merge_kinds(row.kinds),
             warnings=row.warnings,
             filled=row.filled,
+            image=row.image,
+            report_kind=bool(parsed.get("_jst")),
         )
 
     # ----------------------- 行之后：内嵌图补主图（8a 补充）----------------------- #
@@ -438,6 +449,7 @@ class _Row:
         self.warnings = warnings
         self.kinds: list[RowKind] = []
         self.filled: list[FilledRecord] = []
+        self.image: dict[str, str] | None = None
         self.recorder = ConflictRecorder(session, ctx)
 
     # -- 第 0 步：款式要新建，而 SKU 编码已属于别的款式 --------------------------
@@ -478,6 +490,12 @@ class _Row:
 
     # -- 新建对象（不加锁；写入后登记文件给的值，§4.2.1） ---------------------------
 
+    def style_incoming(self) -> dict[str, Any]:
+        values = {"external_image_url": self.parsed.get("external_image_url")}
+        if self.parsed.get("_jst"):
+            values["style_name"] = self.parsed.get("_jst_name")
+        return {k: v for k, v in values.items() if v is not None}
+
     async def create_style(self) -> Style:
         """新建款式：款名 = 商品名称、类目为空、外部图片链接；不写简称 / 季节 / 品牌（J8）。"""
         p = self.parsed
@@ -497,9 +515,15 @@ class _Row:
             _STYLE.object_type,
             style.id,
             _STYLE.specs,
-            {"external_image_url": style.external_image_url},
+            self.style_incoming(),
         )
         self.kinds.append(RowKind.INSERTED)
+        if p.get("_jst") and style.external_image_url:
+            self.image = {
+                "status": "set",
+                "style_code": style.style_code,
+                "reason": "本批首条有效链接作为主图",
+            }
         return style
 
     def sku_incoming(self) -> dict[str, Any]:
@@ -525,6 +549,7 @@ class _Row:
             size=self.parsed["size"],
             sourcing_type=self.parsed.get("sourcing_type") or "自产",
             **money,
+            **{name: self.parsed.get(name) for name in JST_TEXT_FIELDS},
         )
         self.session.add(sku)
         await self.session.flush()  # 并发撞 uq_sku_code → IntegrityError → 行失败，重试即走比较
@@ -538,6 +563,8 @@ class _Row:
             "brand_id": self.brand.id if self.brand is not None else None,
             "season": self.parsed.get("season"),
         }
+        if self.parsed.get("_jst"):
+            values["goods_title"] = self.parsed.get("_jst_name")
         return {k: v for k, v in values.items() if v is not None}
 
     # -- 已有对象（固定顺序：锁冲突 → 加锁重读 → 锁内比较 → 写入 → touch / record） -------
@@ -626,6 +653,13 @@ class _Row:
 
         if self.rule.policy is DuplicatePolicy.OVERWRITE:
             to_write = {**diff.fills, **{d.field: d.file for d in diff.conflicts}}
+            if (
+                self.parsed.get("_jst")
+                and applier.object_type == "style"
+                and screened.get("external_image_url")
+                and obj.main_image_key
+            ):
+                to_write["external_image_url"] = str(screened["external_image_url"])
             changes = await self.write(applier, obj, to_write, via="import_overwrite")
             self.warnings += await self.recorder.touch(
                 c, object_type, obj.id, compared=diff.compared, incoming=screened_norm
@@ -708,6 +742,41 @@ class _Row:
                 assert name is not None
                 values.pop(name)
                 self.drop(applier, obj, name, exc)
+        if (
+            self.parsed.get("_jst")
+            and applier.object_type == "style"
+            and values.get("external_image_url")
+        ):
+            from app.core.audit import AuditService
+
+            old_key = obj.main_image_key
+            old_url = obj.external_image_url
+            if old_key or old_url != values["external_image_url"]:
+                # 固定保留首次替换前的旧图来源。后端不下载外链，无法确认当前
+                # 外链已成功显示；连续 A→B→C 时不能用可能失效的 B 替掉保留的 A。
+                # 两个引用作为同一份回退来源保存，不用后续未验证外链补写空槽。
+                if not obj.previous_image_key and not obj.previous_image_url:
+                    obj.previous_image_key = old_key
+                    obj.previous_image_url = old_url
+                obj.main_image_key = None
+                self.kinds.append(RowKind.UPDATED)
+                self.image = {
+                    "status": "set",
+                    "style_code": obj.style_code,
+                    "reason": "主图已替换为本批首条有效链接",
+                }
+                await AuditService(self.session).log(
+                    action="style.image.source_changed",
+                    resource="style",
+                    resource_id=obj.id,
+                    before={"main_image_key": old_key, "external_image_url": old_url},
+                    after={
+                        "external_image_url": values["external_image_url"],
+                        "import_batch_id": str(self.ctx.batch_id),
+                    },
+                    user_id=self.ctx.actor_id,
+                    actor_type="worker",
+                )
         changes = await applier.apply(self.session, obj, values)
         await write_object_audit(
             self.session,

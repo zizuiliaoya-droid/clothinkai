@@ -99,7 +99,7 @@ export function StylePanel({ openStyleId, onOpenStyleClosed }: StylePanelProps) 
       fixed: "left",
       // 款式图（8a-2）：已上传主图 > 聚水潭外部链接 > 「暂无主图」
       render: (src: string | null, record) => (
-        <StyleImageThumbnail src={src} alt={`${record.style_code} 款式主图`} emptyText />
+        <StyleImageThumbnail src={src} fallbackSrc={record.image_fallback_url} alt={`${record.style_code} 款式主图`} emptyText />
       ),
     },
     { title: "货号", dataIndex: "style_code", width: 140, fixed: "left" },

@@ -96,6 +96,10 @@ def test_image_stem(filename: str, stem: str) -> None:
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [
+        (
+            "https://img.example.invalid/a b.jpg?name=中文&sig=a%2Fb+z",
+            "https://img.example.invalid/a%20b.jpg?name=%E4%B8%AD%E6%96%87&sig=a%2Fb+z",
+        ),
         ("https://img.example.invalid/a.jpg", "https://img.example.invalid/a.jpg"),
         ("  http://img.example.invalid/a.jpg  ", "http://img.example.invalid/a.jpg"),
         ("HTTPS://IMG.example.invalid/a.jpg?x=1", "HTTPS://IMG.example.invalid/a.jpg?x=1"),
@@ -115,7 +119,6 @@ def test_http_https_accepted(raw: str, expected: str) -> None:
         "https://",
         "https:///a.jpg",
         "img.example.invalid/a.jpg",
-        "https://img.example.invalid/a b.jpg",
         "https://img.example.invalid/a\tb.jpg",
         "https://img.example.invalid/a\x00.jpg",
         "https://img.example.invalid/a\x85.jpg",

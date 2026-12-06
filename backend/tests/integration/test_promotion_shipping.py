@@ -1099,7 +1099,7 @@ class TestFlowUi:
                 "goods_items": {"state": "edit"},
                 "cooperation": {"state": "read"},
                 "cooperation_mode": {"state": "read"},
-                "quote_amount": {"state": "read"},
+                "quote_amount": {"state": "read", "hint": "请使用调整合作方案"},
                 "receiver": {"state": "edit"},
                 "shipping": {"state": "grey", "hint": "推送后由仓库回填"},
                 "publish_info": {"state": "edit"},
@@ -2459,7 +2459,7 @@ class TestCreateNeedShipping:
             flow_users.pr_manager,
             "POST",
             "/api/promotions/",
-            {**body, "need_shipping": True},
+            {**body, "style_id": str((await product_factory.style()).id), "need_shipping": True},
         )
         assert checked.status_code == 201, checked.text
         assert checked.json()["ship_status"] == "待发货"

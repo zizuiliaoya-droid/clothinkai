@@ -10,6 +10,7 @@ export type FlowKind = (typeof FLOW_KINDS)[number];
 
 const NEGOTIATION_ACTIONS = [
   "edit",
+  "cancel",
   "submit",
   "manager_review",
   "final_review",

@@ -44,6 +44,7 @@ class BulkActionRequest(BaseModel):
 
 
 class BulkItemResult(BaseModel):
+    existing_cooperation: dict[str, Any] | None = None
     row_key: str
     negotiation_id: UUID | None = None
     status: Literal["success", "skipped", "failed"]

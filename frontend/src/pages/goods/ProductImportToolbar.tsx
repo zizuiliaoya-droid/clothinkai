@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { Button, Space, Typography } from "antd";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
@@ -6,7 +6,6 @@ import { getImportAccess, getImportConflictSummary, getImportMappingSpec } from 
 import { ImportUploadButton } from "@/components/ImportUploadButton";
 import { ImportResultModal } from "@/components/ImportResultModal/ImportResultModal";
 import { FieldMappingDrawer } from "@/pages/cost/FieldMappingDrawer";
-import { templateColumnsFromSpec } from "@/pages/cost/mappingColumns";
 import { useReadOnlySupport } from "@/stores/supportStore";
 
 const SOURCE = "manual_style_sku";
@@ -29,7 +28,7 @@ export function ProductImportToolbar() {
     queryFn: () => getImportMappingSpec(SOURCE),
     enabled: canUpload || canMap,
   });
-  const columns = useMemo(() => templateColumnsFromSpec(spec), [spec]);
+  const columns = ["品牌", "图片", "款式编码", "商品编码", "商品简称", "颜色及规格", "成本价", "基本售价", "其它属性1", "其它属性2", "其它属性3", "供应商名称"];
   const { data: conflicts } = useQuery({
     queryKey: ["import-conflicts", "summary", SOURCE],
     queryFn: () => getImportConflictSummary(SOURCE),
@@ -48,7 +47,8 @@ export function ProductImportToolbar() {
           label="导入商品资料"
           invalidateKeys={REFRESH_KEYS}
           templateColumns={columns}
-          columnsNote="每行一个颜色尺码规格；按当前映射读取下列表头，其他列忽略。"
+          templateVariant="jst"
+          columnsNote="聚水潭原生带链接文件直接上传，只读取下列12列，不依赖字体颜色；旧手工模板仍可使用。"
           onUploaded={setBatchId}
           tooLargeHint="含内嵌图片的聚水潭导出请分批导出"
         />}
@@ -58,7 +58,7 @@ export function ProductImportToolbar() {
         </Button>}
       </Space>
       {canUpload && <Typography.Paragraph type="secondary" style={{ margin: "8px 0 0" }}>
-        导入款式、颜色尺码、成本及单品资料；套装成员在「商品 / 套装」中配置。
+        聚水潭带链接文件按款号和SKU更新：有值覆盖、空值保留，图片每款取首条有效链接；缺颜色/尺码可在结果页补齐。相同文件返回原批次。套装成员成本及销售链接保留。
       </Typography.Paragraph>}
       <ImportResultModal open={batchId !== null} batchId={batchId} onComplete={refresh} onClose={() => { setBatchId(null); refresh(); }} />
       {canMap && <FieldMappingDrawer open={mappingOpen} source={SOURCE} spec={spec} onClose={() => setMappingOpen(false)} />}

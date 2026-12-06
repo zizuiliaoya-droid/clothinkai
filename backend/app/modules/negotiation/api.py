@@ -13,9 +13,12 @@ from fastapi import APIRouter, Query, status
 
 from app.modules.auth.deps import CurrentActiveUser, SessionDep, require_permission
 from app.modules.negotiation.bulk_api import router as bulk_router
+from app.modules.negotiation.conditions import CooperationConditionsService
 from app.modules.negotiation.enums import NegotiationStatus
 from app.modules.negotiation.schemas import (
     BloggerCooperationHistory,
+    CooperationConditionsRequest,
+    NegotiationCancelRequest,
     NegotiationCreate,
     NegotiationFinalReviewRequest,
     NegotiationGoodsMembers,
@@ -338,3 +341,28 @@ async def reassign_negotiation(
 
 
 __all__ = ["router"]
+
+
+@router.post("/{identity}/conditions")
+async def change_cooperation_conditions(
+    identity: UUID,
+    payload: CooperationConditionsRequest,
+    session: SessionDep,
+    user: CurrentActiveUser,
+) -> dict[str, bool]:
+    await CooperationConditionsService(session).change("negotiation", identity, payload, user)
+    return {"ok": True}
+
+
+@router.post(
+    "/{negotiation_id}/cancel",
+    response_model=NegotiationResponse,
+    dependencies=[require_permission(SCOPE, "write")],
+)
+async def cancel_rejected_negotiation(
+    negotiation_id: UUID,
+    payload: NegotiationCancelRequest,
+    session: SessionDep,
+    user: CurrentActiveUser,
+) -> NegotiationResponse:
+    return await _svc(session).cancel_rejected(negotiation_id, payload.reason, user)

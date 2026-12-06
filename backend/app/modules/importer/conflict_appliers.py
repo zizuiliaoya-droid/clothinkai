@@ -299,7 +299,10 @@ class StyleApplier:
     object_type = "style"
     audit_action = "style.update"
     audit_resource = "style"
-    specs: tuple[FieldSpec, ...] = (FieldSpec("external_image_url", "图片", ValueKind.TEXT),)
+    specs: tuple[FieldSpec, ...] = (
+        FieldSpec("external_image_url", "图片", ValueKind.TEXT),
+        FieldSpec("style_name", "款式名称", ValueKind.TEXT),
+    )
 
     async def load_for_update(
         self, session: AsyncSession, object_id: UUID, *, include_deleted: bool = False
@@ -312,6 +315,8 @@ class StyleApplier:
         return {name: normalize(specs[name].kind, getattr(obj, name)) for name in names}
 
     def check(self, name: str, value: JsonValue) -> Any:
+        if name == "style_name":
+            return _text(name, value, max_len=255, required=True)
         if name != "external_image_url":
             raise ApplierValueError(name, "不支持的字段")
         url = normalize_external_image_url(value)
@@ -340,6 +345,15 @@ class SkuApplier:
     audit_action = "sku.update"
     audit_resource = "sku"
     specs: tuple[FieldSpec, ...] = (
+        *tuple(
+            FieldSpec(name, label, ValueKind.TEXT)
+            for name, label in (
+                ("other_attribute_1", "其它属性1"),
+                ("other_attribute_2", "其它属性2"),
+                ("other_attribute_3", "其它属性3"),
+                ("supplier_name", "供应商名称"),
+            )
+        ),
         FieldSpec("color", "颜色", ValueKind.TEXT),
         FieldSpec("size", "规格", ValueKind.TEXT),
         FieldSpec("base_price", "基本售价", ValueKind.DECIMAL),
@@ -350,7 +364,14 @@ class SkuApplier:
         FieldSpec("tag_price", "市场|吊牌价", ValueKind.DECIMAL),
         FieldSpec("sourcing_type", "货源类型", ValueKind.TEXT),
     )
-    _TEXT_LIMITS: ClassVar[Mapping[str, int]] = {"color": 64, "size": 32}
+    _TEXT_LIMITS: ClassVar[Mapping[str, int]] = {
+        "color": 64,
+        "size": 32,
+        "other_attribute_1": 10000,
+        "other_attribute_2": 10000,
+        "other_attribute_3": 10000,
+        "supplier_name": 10000,
+    }
 
     async def load_for_update(
         self, session: AsyncSession, object_id: UUID, *, include_deleted: bool = False
@@ -399,11 +420,13 @@ class GoodsApplier:
     audit_action = "goods.update"
     audit_resource = "goods_main"
     specs: tuple[FieldSpec, ...] = (
+        FieldSpec("goods_title", "商品全称", ValueKind.TEXT),
         FieldSpec("short_name", "商品简称", ValueKind.TEXT),
         FieldSpec("brand_id", "品牌", ValueKind.REF),
         FieldSpec("season", "季节", ValueKind.TEXT),
     )
     _TEXT_LIMITS: ClassVar[Mapping[str, int]] = {
+        "goods_title": 512,
         "short_name": GOODS_SHORT_NAME_MAX_LEN,
         "season": 64,
     }

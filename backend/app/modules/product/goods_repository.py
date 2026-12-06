@@ -210,7 +210,7 @@ class GoodsRepository:
                            s.style_code, s.style_name,
                            COALESCE(({_MEMBER_SINGLE_SHORT_NAME_SQL}),
                                     NULLIF(BTRIM(s.short_name), ''), s.style_name) AS style_short_name,
-                           s.main_image_key, s.external_image_url
+                           s.main_image_key, s.external_image_url, s.previous_image_key, s.previous_image_url
                     FROM goods_style_item gi
                     LEFT JOIN style s ON s.id = gi.style_id
                     WHERE gi.goods_main_id = ANY(:ids)

@@ -32,7 +32,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, File, Form, Path, Query, UploadFile, status
@@ -65,6 +65,7 @@ from app.modules.importer.schemas import (
     ImportConflictPage,
     ImportImageSummary,
     ImportJobNotesPage,
+    ImportRowCorrection,
     ImportSourceAccessResponse,
     ImportUploadResponse,
     MappingSpecResponse,
@@ -80,13 +81,23 @@ async def download_import_template(
     user: CurrentActiveUser,
     perms: CurrentPerms,
     service: FieldMappingServiceDep,
+    template: Literal["manual", "jst"] = "manual",
 ) -> Response:
     """人工导入空模板；生效映射按当前租户读取，权限与该来源上传一致。"""
-    data = await service.download_template(source, user, perms)
+    if template == "jst" and source == "manual_style_sku":
+        from app.modules.importer.adapters.jst import build_jst_template
+
+        access.require_write(perms, source)
+        data = build_jst_template()
+    else:
+        data = await service.download_template(source, user, perms)
+    template_filename = (
+        "jst-product-template-1206.xlsx" if template == "jst" else f"{source}-template-1105-v1.xlsx"
+    )
     return Response(
         data,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{source}-template-1105-v1.xlsx"'},
+        headers={"Content-Disposition": f'attachment; filename="{template_filename}"'},
     )
 
 
@@ -238,6 +249,21 @@ async def retry_batch(
     409：retry_count 已达上限（exhausted）或批次正在处理中（busy）。
     """
     batch = await service.retry(batch_id, user, perms)
+    return await _single_batch_response(service, batch)
+
+
+@router.post("/batches/{batch_id}/rows/{row_number}/correct", response_model=ImportBatchResponse)
+async def correct_import_row(
+    batch_id: UUID,
+    row_number: int,
+    payload: ImportRowCorrection,
+    user: CurrentActiveUser,
+    perms: CurrentPerms,
+    service: ImportServiceDep,
+) -> ImportBatchResponse:
+    from app.modules.importer.row_correction import correct_row
+
+    batch = await correct_row(service, batch_id, row_number, payload, user, perms)
     return await _single_batch_response(service, batch)
 
 
