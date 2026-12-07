@@ -71,7 +71,7 @@ from app.modules.importer.schemas import (
 log = logging.getLogger(__name__)
 
 # 文件格式白名单（扩展名 + MIME，P-U06a-05）
-_ALLOWED_EXT = (".csv", ".xlsx")
+_ALLOWED_EXT = (".csv", ".xlsx", ".xls")
 _ALLOWED_MIME = frozenset(
     {
         "text/csv",

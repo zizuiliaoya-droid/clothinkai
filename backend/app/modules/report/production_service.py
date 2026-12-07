@@ -31,6 +31,12 @@ from app.modules.report.summary_read import Source, SummaryReadRepository, recor
 from app.services.metric import style_roi
 
 _CENT = Decimal("0.01")
+_COST_PARTS = (
+    "promo_service_fee",
+    "promo_sample_cost",
+    "promo_return_shipping",
+    "promo_missing_cost_count",
+)
 
 
 def _money(value: Any) -> Decimal:
@@ -59,8 +65,8 @@ def _fold_channels(rows: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]
         if current is None:
             merged[row["goods_id"]] = {k: v for k, v in row.items() if k != "channel"}
             continue
-        for col in PRODUCTION_ADDITIVE_COLUMNS:
-            current[col] = current[col] + row[col]
+        for col in (*PRODUCTION_ADDITIVE_COLUMNS, *_COST_PARTS):
+            current[col] = current.get(col, 0) + row.get(col, 0)
     return list(merged.values())
 
 
@@ -94,20 +100,43 @@ class ProductionService:
             )
         if source == "summary":
             record_source(metric_label, "summary")
-            return await self._summary.production_by_goods(
+            rows = await self._summary.production_by_goods(
                 tenant_id=tenant_id,
                 date_from=date_from,
                 date_to=date_to,
                 exclude_brushing=exclude_brushing,
                 seasons=seasons,
             )
-        record_source(metric_label, "live")
-        return await self._repo.aggregate_by_goods(
+        else:
+            record_source(metric_label, "live")
+            rows = await self._repo.aggregate_by_goods(
+                tenant_id=tenant_id,
+                date_from=date_from,
+                date_to=date_to,
+                exclude_brushing=exclude_brushing,
+                seasons=seasons,
+            )
+        parts = await self._repo.promotion_cost_parts(
             tenant_id=tenant_id,
             date_from=date_from,
             date_to=date_to,
-            exclude_brushing=exclude_brushing,
-            seasons=seasons,
+            goods_ids=list({r["goods_id"] for r in rows}),
+        )
+        by_key = {(r["goods_id"], r["channel"]): r for r in parts}
+        result: list[Mapping[str, Any]] = []
+        for row in rows:
+            detail = by_key.get((row["goods_id"], row["channel"]), {})
+            merged = {**row, **{key: detail.get(key, 0) for key in _COST_PARTS}}
+            # 总额与分项同一次聚合，即便旧汇总尚待刷新也不出现分项不相等。
+            merged["promo_cost"] = sum((merged[key] for key in _COST_PARTS[:3]), Decimal("0"))
+            result.append(merged)
+        return result
+
+    async def ad_assignment_gaps(
+        self, tenant_id: UUID, time_range: tuple[date, date]
+    ) -> tuple[int, Decimal]:
+        return await self._repo.unassigned_ads(
+            tenant_id=tenant_id, date_from=time_range[0], date_to=time_range[1]
         )
 
     async def get_goods_rows(
@@ -235,11 +264,14 @@ class ProductionService:
         if unit_costs is not None:
             for row in (*items, *previous):
                 self._attach_margin(row, unit_costs.get(row.goods_id))
+        unassigned_count, unassigned_spend = await self.ad_assignment_gaps(tenant_id, time_range)
         return ProductionReport(
             items=items,
             previous=previous,
             recent7_range=Recent7Range(date_from=r7_from, date_to=r7_to),
             inactive_link_count=inactive,
+            unassigned_ad_count=unassigned_count,
+            unassigned_ad_spend=unassigned_spend,
         )
 
     @staticmethod
@@ -398,6 +430,10 @@ class ProductionService:
             return_rate=ret_rate,
             confirmed_amount=confirmed,
             promo_cost=promo_cost,
+            promo_service_fee=_money(r.get("promo_service_fee")),
+            promo_sample_cost=_money(r.get("promo_sample_cost")),
+            promo_return_shipping=_money(r.get("promo_return_shipping")),
+            promo_missing_cost_count=int(r.get("promo_missing_cost_count", 0)),
             ad_spend=ad_spend,
             total_spend=total_spend,
             pay_orders=pay_orders,

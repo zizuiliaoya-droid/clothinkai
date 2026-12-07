@@ -177,6 +177,9 @@ export function CostTablePage() {
       closeModal();
       void qc.invalidateQueries({ queryKey: ["cost-table"] });
       void qc.invalidateQueries({ queryKey: ["skus"] });
+      void qc.invalidateQueries({ queryKey: ["goods"] });
+      void qc.invalidateQueries({ queryKey: ["production"] });
+      void qc.invalidateQueries({ queryKey: ["bi-dashboard"] });
     },
     onError: (err) => message.error(extractErrorMessage(err)),
   });
@@ -187,6 +190,9 @@ export function CostTablePage() {
       message.success("规格已删除");
       void qc.invalidateQueries({ queryKey: ["cost-table"] });
       void qc.invalidateQueries({ queryKey: ["skus"] });
+      void qc.invalidateQueries({ queryKey: ["goods"] });
+      void qc.invalidateQueries({ queryKey: ["production"] });
+      void qc.invalidateQueries({ queryKey: ["bi-dashboard"] });
     },
     onError: (err) => message.error(extractErrorMessage(err)),
   });

@@ -204,3 +204,15 @@ describe("pickMemoryFilters / schemaUrlKeys", () => {
     ]);
   });
 });
+
+
+describe("恢复自定义日期", () => {
+  it("仅记忆custom但没有日期时恢复页面默认时间，不恢复空查询", () => {
+    expect(initialFilters({}, { preset: "custom" }, DEFAULTS).preset).toBe("last_30d");
+  });
+  it("完整URL日期仍保留custom", () => {
+    const restored = initialFilters({ preset: "custom", date_from: "2026-12-01", date_to: "2026-12-07" }, {}, DEFAULTS);
+    expect(restored.preset).toBe("custom");
+    expect(restored.date_from).toBe("2026-12-01");
+  });
+});

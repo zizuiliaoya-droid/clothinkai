@@ -254,11 +254,11 @@ class PromotionService(
         # 3. 取 tenant_code 用于 internal_code 前缀
         tenant_code = await self._get_tenant_code(user.tenant_id)
 
-        # 合作日期 = 建单当天，服务端定（PRD 改动 5：自动生成、不可改）。
-        # 人工录入时不该能挑日期 —— 日期往前挑会改掉 internal_code 的序列段，
-        # 也会让这单落进已经对过账的区间。
-        # Excel 导入走的是 importer 适配器，那条路径保留传入日期，否则导历史数据没法用。
-        cooperation_date = get_today()
+        # 主管/admin 直接补录沿用实际合作日期，缺省今天。谈款定稿仍按建单当天。
+        # 只决定新单的业务日期与编号，不回填创建/审批时间，也不改已有单据。
+        cooperation_date = (
+            get_today() if reviewed_negotiation_copy else (payload.cooperation_date or get_today())
+        )
 
         # 4. 序列号原子获取（FB2）
         next_seq = await self._repo.next_internal_sequence(
@@ -307,6 +307,7 @@ class PromotionService(
             quote_amount=quote_amount,
             goods_main_id=goods_main_id,
             sku=sku,
+            selected_skus=item_rows,
         )
         style_short_name = style.short_name or style.style_name
 

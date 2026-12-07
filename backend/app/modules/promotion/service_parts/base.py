@@ -276,6 +276,7 @@ class PromotionServiceBase:
         quote_amount: Decimal,
         goods_main_id: UUID | None,
         sku: Sku | None,
+        selected_skus: list[tuple[UUID, UUID]] | None = None,
     ) -> tuple[Decimal, Decimal | None]:
         """按合作模式决定 (博主服务费, 样品成本)，强制覆盖调用方传值。
 
@@ -296,20 +297,11 @@ class PromotionServiceBase:
 
         sample_cost: Decimal | None = None
         if goods_main_id is not None:
-            sample_cost = await self._repo.sum_goods_sample_cost(goods_main_id)
-        # 套装缺任何一件成本均保持待补，不能用主款SKU冒充整套成本。
-        from app.modules.product.goods_models import GoodsMain
-
-        is_suit = (
-            bool(
-                await self._session.scalar(
-                    select(GoodsMain.is_suit).where(GoodsMain.id == goods_main_id)
-                )
+            sample_cost = await self._repo.sum_goods_sample_cost(
+                goods_main_id, selected_skus or ([(sku.style_id, sku.id)] if sku else None)
             )
-            if goods_main_id
-            else False
-        )
-        if sample_cost is None and sku is not None and not is_suit:
+        # 有商品归属时任一成员缺成本保持待补，不能用主款 SKU 冒充整套。
+        if goods_main_id is None and sku is not None:
             sample_cost = sku.cost_price
 
         if mode is CooperationMode.BARTER:
@@ -1194,7 +1186,7 @@ class PromotionServiceBase:
                     p.platform for p in platform_posts if p.platform != promotion.platform
                 )
             ),
-            platform_posts=platform_posts if view != "list" else [],
+            platform_posts=platform_posts,
             account_snapshot=AccountSnapshot.model_validate(
                 visible_snapshot(promotion.account_snapshot, ctx)
             )

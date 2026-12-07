@@ -49,7 +49,7 @@ interface FormValues {
   season?: string;
   remark?: string;
   is_active?: boolean;
-  items: { style_id: string; single_goods_cost?: number | null }[];
+  items: { style_id: string; cost_mode?: "auto" | "manual"; single_goods_cost?: number | null }[];
 }
 
 /** 款式弹窗：从成员款式点开编辑，或在成员选择器里就地新建（新建时记下要填回哪一行）。 */
@@ -152,7 +152,7 @@ export function GoodsPanel() {
     mutationFn: async (values: FormValues) => {
       const items: GoodsStyleItemInput[] = (values.items ?? []).map((it, idx) => ({
         style_id: it.style_id,
-        single_goods_cost: toCost(it.single_goods_cost),
+        single_goods_cost: it.cost_mode === "manual" ? toCost(it.single_goods_cost) : null,
         sort_order: idx,
       }));
       // 清空输入框 = 去掉简称；后端收到 null 会清掉，之后回落显示全称
@@ -222,6 +222,7 @@ export function GoodsPanel() {
       is_active: record.is_active,
       items: record.items.map((i) => ({
         style_id: i.style_id,
+        cost_mode: i.single_goods_cost == null ? "auto" : "manual",
         single_goods_cost:
           i.single_goods_cost === null ? null : Number(i.single_goods_cost),
       })),
@@ -235,6 +236,7 @@ export function GoodsPanel() {
     setStyleLabels(previous => ({...previous, ...Object.fromEntries(record.items.map(item => [item.style_id, `${item.style_code ?? ""} ${item.style_short_name || item.style_name || ""}`]))}));
     form.setFieldsValue({goods_title: `${record.short_name || record.goods_title}套装`, season: record.season ?? undefined,
       items: [...record.items.filter(item => item.is_active).map(item => ({style_id: item.style_id,
+        cost_mode: item.single_goods_cost == null ? "auto" as const : "manual" as const,
         single_goods_cost: item.single_goods_cost == null ? null : Number(item.single_goods_cost)})), {style_id: ""}]});
     setOpen(true);
   }
@@ -317,7 +319,11 @@ export function GoodsPanel() {
       align: "right",
       render: (v: string | null, row) => (
         <Space size={4}>
-          <span>{fmtCost(v)}</span>
+          <Tooltip title={row.items.filter(i => i.is_active).map(i =>
+            `${i.style_code}: ${i.single_goods_cost == null ? "自动引用规格（最高有效成本）" : "手工覆盖"} ${fmtCost(i.effective_cost ?? null)}`).join("；")}>
+            <span>{fmtCost(v)}</span>
+          </Tooltip>
+          <Tag>{row.items.some(i => i.is_active && i.single_goods_cost != null) ? "含手工覆盖" : "自动"}</Tag>
           {row.cost_missing_count > 0 && (
             <Tooltip
               title={`${row.cost_missing_count} 个款式还没有成本价，这个合计是不完整的`}
@@ -591,14 +597,19 @@ export function GoodsPanel() {
                         }
                       />
                     </Form.Item>
-                    <Form.Item name={[field.name, "single_goods_cost"]} style={{ width: 160 }}>
-                      <InputNumber
-                        placeholder="单件成本"
-                        min={0}
-                        precision={2}
-                        style={{ width: "100%" }}
-                        addonBefore="¥"
-                      />
+                    <Form.Item name={[field.name, "cost_mode"]} initialValue="auto" style={{ width: 170 }}>
+                      <Select aria-label="成本来源" options={[
+                        { value: "auto", label: "自动引用规格成本" },
+                        { value: "manual", label: "手工覆盖成本" },
+                      ]} />
+                    </Form.Item>
+                    <Form.Item noStyle shouldUpdate>
+                      {() => form.getFieldValue(["items", field.name, "cost_mode"]) === "manual" ? (
+                        <Form.Item name={[field.name, "single_goods_cost"]} style={{ width: 150 }}
+                          rules={[{ required: true, message: "请填写覆盖成本" }]}>
+                          <InputNumber placeholder="覆盖成本" min={0} precision={2} addonBefore="¥" />
+                        </Form.Item>
+                      ) : <Typography.Text type="secondary">按有效规格最高成本，缺失时提示待补</Typography.Text>}
                     </Form.Item>
                     {fields.length > 1 && (
                       <MinusCircleOutlined

@@ -229,6 +229,19 @@ async function openMenu(): Promise<string[]> {
   return items.map((el) => el.textContent ?? "");
 }
 
+it("发文状态旁显示同平台双账号链接，点击不会打开行抽屉", async () => {
+  const row = promotion({publish_status: "已发布", publish_url: "https://example.test/main", platform_posts: [
+    {id: "post-a", account_id: "a", platform: "抖音", nickname: "主账号", account: "account-a", is_primary: true, publish_url: "https://example.test/main"},
+    {id: "post-b", account_id: "b", platform: "抖音", nickname: "副账号", account: "account-b", publish_url: "https://example.test/second"},
+  ]});
+  renderPage([row], row);
+  const link = await screen.findByRole("link", {name: "抖音 · 副账号 · account-b"});
+  expect(screen.getByRole("link", {name: "抖音 · 主账号 · account-a"})).toHaveAttribute("href", "https://example.test/main");
+  fireEvent.click(link);
+  expect(api.getPromotion).not.toHaveBeenCalled();
+  expect(screen.getByTestId("location")).toHaveTextContent("");
+});
+
 function drawer(): HTMLElement {
   return document.querySelector(".ant-drawer-open .ant-drawer-content") as HTMLElement;
 }

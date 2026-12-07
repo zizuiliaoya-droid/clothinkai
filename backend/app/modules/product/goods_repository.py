@@ -17,6 +17,7 @@ import sqlalchemy as sa
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.product.costs import effective_member_cost_sql
 from app.modules.product.goods_models import GoodsMain, GoodsStyleItem
 
 # 商品资料导入的简称写在单品商品上；成员展示借用该简称，不改变成员或销售归属。
@@ -163,7 +164,7 @@ class GoodsRepository:
                            g.brand_id, b.brand_name, g.remark,
                            g.is_suit, g.is_active, g.created_at, g.updated_at,
                            COALESCE((
-                               SELECT SUM(gi.single_goods_cost)
+                               SELECT SUM({effective_member_cost_sql()})
                                FROM goods_style_item gi
                                WHERE gi.goods_main_id = g.id AND gi.is_active = true
                            ), NULL) AS total_cost,
@@ -171,7 +172,7 @@ class GoodsRepository:
                                SELECT COUNT(*)
                                FROM goods_style_item gi
                                WHERE gi.goods_main_id = g.id AND gi.is_active = true
-                                 AND gi.single_goods_cost IS NULL
+                                 AND {effective_member_cost_sql()} IS NULL
                            ) AS cost_missing_count,
                            (
                                SELECT COUNT(*)
@@ -206,7 +207,8 @@ class GoodsRepository:
                 text(
                     f"""
                     SELECT gi.goods_main_id, gi.id, gi.style_id, gi.single_goods_cost,
-                           gi.sort_order, gi.is_active,
+                           {effective_member_cost_sql()} AS effective_cost,
+                            gi.sort_order, gi.is_active,
                            s.style_code, s.style_name,
                            COALESCE(({_MEMBER_SINGLE_SHORT_NAME_SQL}),
                                     NULLIF(BTRIM(s.short_name), ''), s.style_name) AS style_short_name,

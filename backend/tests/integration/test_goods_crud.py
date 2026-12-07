@@ -162,7 +162,8 @@ class TestCreateGoods:
                 tenant_id=tenant_a.id,
                 user_id=user.id,
             )
-            assert resp.items[0].single_goods_cost == Decimal("61.00")
+            assert resp.items[0].single_goods_cost is None
+            assert resp.items[0].effective_cost == Decimal("61.00")
             assert resp.total_cost == Decimal("61.00")
         finally:
             tenant_id_ctx.reset(token)

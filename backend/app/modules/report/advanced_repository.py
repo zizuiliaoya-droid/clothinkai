@@ -22,6 +22,7 @@ from app.modules.metric_config.settings import (
     effective_like_sum,
     hit_condition_sql,
 )
+from app.modules.product.costs import effective_member_cost_sql
 from app.modules.promotion.display_name import display_short_name_sql
 from app.modules.promotion.goods_attribution import (
     PROMO_GOODS_ID as _PROMO_GOODS_ID,
@@ -35,6 +36,7 @@ from app.modules.promotion.goods_attribution import (
     PROMO_SALES_JOIN,
 )
 from app.modules.promotion.urge_calculator import URGE_STATUS_SQL_EXPR, UrgeThresholds
+from app.modules.report.ad_attribution import ad_goods_join
 from app.modules.report.pr_scope import PrParam, PrScope, pr_scope_from_param
 
 _URGE = URGE_STATUS_SQL_EXPR
@@ -261,7 +263,7 @@ qn_link AS (
 # 千牛一侧走 ``qn_link``（停用链接与兜底口径同主表）；万相台一侧与 ``ads`` 同口径：
 # 映射到商品的启用链接，渠道取万相台链接的 ``channel``。
 # ``daily_trend_by_goods`` 与 ``aggregate_by_goods`` 共用这一份，不各写一遍。
-_PAIRED_CART_CTE = """
+_PAIRED_CART_CTE = f"""
 paired_qn AS (
     SELECT qn_link.goods_id, qn_link.channel, q.date AS d,
            COALESCE(SUM(q.add_cart_count), 0) AS cart
@@ -273,15 +275,7 @@ paired_ad AS (
     SELECT mapped_a.goods_main_id AS goods_id, mapped_a.channel, a.date AS d,
            COALESCE(SUM(a.add_cart_count), 0) AS cart
     FROM ad_daily a
-    JOIN platform_product mapped_a
-      ON mapped_a.tenant_id = a.tenant_id
-     AND mapped_a.platform = '万相台'
-     AND mapped_a.goods_main_id IS NOT NULL
-     AND mapped_a.is_active = true
-     AND (
-       (a.platform_product_id IS NOT NULL AND mapped_a.id = a.platform_product_id)
-       OR (a.platform_product_id IS NULL AND mapped_a.platform_id = a.platform_id_snapshot)
-     )
+    {ad_goods_join("mapped_a")}
     WHERE a.tenant_id = :tenant_id AND a.date BETWEEN :date_from AND :date_to
     GROUP BY mapped_a.goods_main_id, mapped_a.channel, a.date
 ),
@@ -674,18 +668,7 @@ class ProductionRepository:
                      COALESCE(SUM(a.cost), 0) AS ad_spend,
                      COALESCE(SUM(a.add_cart_count), 0) AS ad_add_cart_count
               FROM ad_daily a
-              JOIN platform_product mapped_a
-                ON mapped_a.tenant_id = a.tenant_id
-                AND mapped_a.platform = '万相台'
-                AND mapped_a.goods_main_id IS NOT NULL
-                -- 停用链接的站内花费不进单品（7e-9）
-                AND mapped_a.is_active = true
-                AND (
-                  (a.platform_product_id IS NOT NULL
-                   AND mapped_a.id = a.platform_product_id)
-                  OR (a.platform_product_id IS NULL
-                      AND mapped_a.platform_id = a.platform_id_snapshot)
-                )
+              {ad_goods_join("mapped_a")}
               WHERE a.tenant_id = :tenant_id
                 AND a.date BETWEEN :date_from AND :date_to
               GROUP BY mapped_a.goods_main_id, mapped_a.channel
@@ -868,6 +851,56 @@ class ProductionRepository:
         }
         return int((await self._s.execute(sql, params)).scalar_one())
 
+    async def unassigned_ads(
+        self, *, tenant_id: UUID, date_from: date, date_to: date
+    ) -> tuple[int, Decimal]:
+        """整个租户所选日期的未归属广告，不推摊给某一商品。"""
+        row = (
+            (
+                await self._s.execute(
+                    text(f"""
+            SELECT COUNT(*) AS n, COALESCE(SUM(a.cost),0) AS amount FROM ad_daily a
+            {ad_goods_join().replace("JOIN LATERAL", "LEFT JOIN LATERAL", 1)}
+            WHERE a.tenant_id=:tenant_id AND a.date BETWEEN :date_from AND :date_to
+              AND mapped_a.goods_main_id IS NULL
+        """),
+                    {"tenant_id": tenant_id, "date_from": date_from, "date_to": date_to},
+                )
+            )
+            .mappings()
+            .one()
+        )
+        return int(row["n"]), Decimal(str(row["amount"]))
+
+    async def promotion_cost_parts(
+        self, *, tenant_id: UUID, date_from: date, date_to: date, goods_ids: Sequence[UUID]
+    ) -> list[Mapping[str, Any]]:
+        """与总额同集合的实时分项；汇总读路径也复用，不回填旧样品快照。"""
+        if not goods_ids:
+            return []
+        rows = await self._s.execute(
+            text(f"""
+            SELECT {PROMO_SALES_ID} AS goods_id, {PROMO_SALES_CHANNEL} AS channel,
+              COALESCE(SUM(p.quote_amount),0) AS promo_service_fee,
+              COALESCE(SUM(p.cost_snapshot),0) AS promo_sample_cost,
+              COALESCE(SUM(p.return_shipping_fee),0) AS promo_return_shipping,
+              COUNT(*) FILTER (WHERE p.cost_snapshot IS NULL
+                AND p.cooperation_mode IS DISTINCT FROM '寄拍') AS promo_missing_cost_count
+            FROM promotion p {PROMO_SALES_JOIN}
+            WHERE p.tenant_id=:tenant_id AND p.is_active AND p.publish_status='已发布'
+              AND p.cooperation_date BETWEEN :date_from AND :date_to
+              AND {PROMO_SALES_ID} = ANY(CAST(:goods_ids AS uuid[]))
+            GROUP BY {PROMO_SALES_ID}, {PROMO_SALES_CHANNEL}
+        """),
+            {
+                "tenant_id": tenant_id,
+                "date_from": date_from,
+                "date_to": date_to,
+                "goods_ids": list(goods_ids),
+            },
+        )
+        return [dict(row) for row in rows.mappings()]
+
     async def goods_unit_costs(
         self, *, tenant_id: UUID, goods_ids: Sequence[UUID]
     ) -> dict[UUID, Decimal | None]:
@@ -879,10 +912,10 @@ class ProductionRepository:
         if not goods_ids:
             return {}
         sql = text(
-            """
+            f"""
             SELECT gi.goods_main_id AS goods_id,
-                   SUM(gi.single_goods_cost) AS unit_cost,
-                   COUNT(*) FILTER (WHERE gi.single_goods_cost IS NULL) AS missing
+                   SUM({effective_member_cost_sql()}) AS unit_cost,
+                   COUNT(*) FILTER (WHERE {effective_member_cost_sql()} IS NULL) AS missing
             FROM goods_style_item gi
             WHERE gi.tenant_id = :tenant_id
               AND gi.is_active = true
@@ -1068,18 +1101,7 @@ class ProductionRepository:
                      -- 站内加购读 062 的 typed 列（导入时宽松解析，NULL 不计）
                      COALESCE(SUM(a.add_cart_count), 0) AS ad_add_cart_count
               FROM ad_daily a
-              JOIN platform_product mapped_a
-                ON mapped_a.tenant_id = a.tenant_id
-               AND mapped_a.platform = '万相台'
-               AND mapped_a.goods_main_id IS NOT NULL
-               -- 与 aggregate_by_goods 同口径：停用链接不进单品（7e-9）
-               AND mapped_a.is_active = true
-               AND (
-                 (a.platform_product_id IS NOT NULL
-                  AND mapped_a.id = a.platform_product_id)
-                 OR (a.platform_product_id IS NULL
-                     AND mapped_a.platform_id = a.platform_id_snapshot)
-               )
+              {ad_goods_join("mapped_a")}
               WHERE a.tenant_id = :tenant_id
                 AND a.date BETWEEN :date_from AND :date_to
                 {"AND mapped_a.goods_main_id = :goods_id" if single else ""}
@@ -1192,7 +1214,7 @@ class ProductionRepository:
         原先按款式归集时同一份 extra 会被每个成员款式各算一遍。
         """
         sql = text(
-            """
+            f"""
             SELECT pp.goods_main_id AS goods_id, q.extra AS extra, 'qianniu' AS src
             FROM qianniu_daily q
             JOIN platform_product pp
@@ -1248,17 +1270,7 @@ class ProductionRepository:
             UNION ALL
             SELECT pp.goods_main_id AS goods_id, a.extra AS extra, 'ad' AS src
             FROM ad_daily a
-            JOIN platform_product pp
-              ON pp.tenant_id = a.tenant_id
-              AND pp.platform = '万相台'
-              AND pp.goods_main_id IS NOT NULL
-              AND pp.is_active = true
-              AND (
-                (a.platform_product_id IS NOT NULL
-                 AND pp.id = a.platform_product_id)
-                OR (a.platform_product_id IS NULL
-                    AND pp.platform_id = a.platform_id_snapshot)
-              )
+            {ad_goods_join("pp")}
             WHERE a.tenant_id = :tenant_id
               AND a.date BETWEEN :date_from AND :date_to
               AND a.extra IS NOT NULL

@@ -1,3 +1,4 @@
+import { AdAssignmentNotice } from "@/features/report/components/AdAssignmentNotice";
 import { useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -244,12 +245,14 @@ export function ProductionPage() {
           </Button>
         )}
       </Space>
+      {enabled && <AdAssignmentNotice count={data?.unassigned_ad_count} spend={data?.unassigned_ad_spend} />}
       <Table
         rowKey={productionRowKey}
         size="small"
         loading={isLoading}
         columns={columns}
-        dataSource={data?.items ?? []}
+        dataSource={enabled ? data?.items ?? [] : []}
+        locale={!enabled ? { emptyText: "请选择起止日期后查询" } : undefined}
         scroll={{ x: scrollX }}
         pagination={false}
         expandable={{

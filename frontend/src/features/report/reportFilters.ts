@@ -199,7 +199,12 @@ export function splitLandingMemory<T>(
 
 /** 初始化顺序：URL → 记忆 → 页面默认，逐键覆盖。 */
 export function initialFilters<T>(url: Partial<T>, memory: Partial<T>, defaults: T): T {
-  return { ...defaults, ...memory, ...url };
+  const restored = { ...defaults, ...memory, ...url };
+  const dates = restored as T & { preset?: string; date_from?: string; date_to?: string };
+  if (dates.preset === "custom" && (!dates.date_from || !dates.date_to)) {
+    dates.preset = (defaults as { preset?: string }).preset ?? "last_30d";
+  }
+  return restored;
 }
 
 /** 页面状态 → 要保存的记忆：只写 memory 标记的键（没值的键不写）。 */

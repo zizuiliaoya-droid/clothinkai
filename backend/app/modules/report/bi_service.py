@@ -154,13 +154,18 @@ class BiService:
                 for row in work_rows
             ],
         )
+        goods_block = self._goods_block(goods_rows)
+        (
+            goods_block.unassigned_ad_count,
+            goods_block.unassigned_ad_spend,
+        ) = await self._production.ad_assignment_gaps(tenant_id, time_range)
         return BiDashboard(
             date_from=date_from,
             date_to=date_to,
             granularity=granularity,
             exclude_brushing=exclude_brushing,
             store=store,
-            goods=self._goods_block(goods_rows),
+            goods=goods_block,
         )
 
     async def get_goods_trend(
@@ -366,6 +371,10 @@ class BiService:
             confirmed_amount=row.confirmed_amount,
             internal_spend=row.ad_spend,
             external_spend=row.promo_cost,
+            promo_service_fee=row.promo_service_fee,
+            promo_sample_cost=row.promo_sample_cost,
+            promo_return_shipping=row.promo_return_shipping,
+            promo_missing_cost_count=row.promo_missing_cost_count,
             total_spend=row.total_spend,
             net_roi=row.net_roi,
         )

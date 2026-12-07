@@ -28,7 +28,7 @@ class ImportSourceUnknownError(AppException):
 class ImportFormatUnsupportedError(AppException):
     code = "IMPORT_FORMAT_UNSUPPORTED"
     status_code = 422
-    message = "不支持的文件格式（仅 CSV / XLSX）"
+    message = "不支持的文件格式（仅 CSV / XLSX / XLS）"
 
 
 class ImportSourceRetiredError(AppException):

@@ -187,6 +187,8 @@ export interface GoodsStyleItem {
   style_name: string | null;
   style_short_name?: string | null;
   single_goods_cost: string | null;
+  effective_cost?: string | null;
+  cost_source?: "manual" | "sku";
   sort_order: number;
   is_active: boolean;
 }
