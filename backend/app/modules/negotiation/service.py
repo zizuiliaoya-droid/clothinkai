@@ -98,6 +98,7 @@ from app.modules.negotiation.schemas import (
     OthersInProgressItem,
     ReceiverSuggestion,
 )
+from app.modules.product.images import resolve_style_image
 from app.modules.product.sales_links import resolve_sales_link
 from app.modules.promotion.display_name import normalize_goods_short_name
 from app.modules.promotion.enums import CooperationMode, ShipStatus
@@ -191,26 +192,19 @@ def _items_complete(
     )
 
 
-def _style_image_url(key: str | None, *, style_id: UUID) -> str | None:
-    """款式主图签名 URL；没有图或签名失败（只记日志）回 null。"""
-    from app.core.attachment import attachment_service
-
-    if not key:
-        return None
-    try:
-        return attachment_service.get_signed_url("private", key, expires_in=3600)
-    except Exception:
-        log.warning("negotiation_item_style_image_url_failed", extra={"style_id": str(style_id)})
-        return None
+def _style_image_url(key: str | None, external_url: str | None) -> str | None:
+    """沿用商品资料的主图规则：上传主图优先，外部链接兜底。"""
+    image = resolve_style_image(key, external_url)
+    return image.url if image else None
 
 
 def _item_responses(
     views: builtins.list[NegotiationItemView],
 ) -> builtins.list[NegotiationItemResponse]:
-    """明细行 → 响应（品名规则同推广单 ``_item_responses``；主图签名失败只记日志、回 null）。"""
+    """明细行 → 响应（品名规则同推广单 ``_item_responses``；主图规则与商品资料一致）。"""
     responses: builtins.list[NegotiationItemResponse] = []
     for view in views:
-        image_url = _style_image_url(view.style_main_image_key, style_id=view.style_id)
+        image_url = _style_image_url(view.style_main_image_key, view.style_external_image_url)
         responses.append(
             NegotiationItemResponse(
                 id=view.id,
@@ -559,7 +553,7 @@ class NegotiationService:
                     display_short_name=normalize_goods_short_name(names[member][1])
                     or names[member][0],
                     goods_title=names[member][0],
-                    style_main_image_url=_style_image_url(names[member][2], style_id=member),
+                    style_main_image_url=_style_image_url(names[member][2], names[member][3]),
                 )
                 for member in members
             ],
