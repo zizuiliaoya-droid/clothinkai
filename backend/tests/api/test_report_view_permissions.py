@@ -616,7 +616,18 @@ class TestBi:
         }
         assert body["exclude_brushing"] is False
         assert set(body["store"]) == {"summary", "trend", "promotion", "workload"}
-        assert set(body["goods"]) == {"items", "roi_top", "pay_share"}
+        assert set(body["goods"]) == {
+            "items",
+            "roi_top",
+            "pay_share",
+            "unassigned_ad_count",
+            "unassigned_ad_spend",
+        }
+        # 本场景没有广告事实；新增未归属提示仍按固定类型返回零，而非缺键/NULL。
+        assert type(body["goods"]["unassigned_ad_count"]) is int
+        assert body["goods"]["unassigned_ad_count"] == 0
+        assert isinstance(body["goods"]["unassigned_ad_spend"], str)
+        assert Decimal(body["goods"]["unassigned_ad_spend"]) == Decimal("0")
         assert set(body["store"]["summary"]) == {
             "pay_amount",
             "refund_amount",

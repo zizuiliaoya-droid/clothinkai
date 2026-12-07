@@ -78,6 +78,11 @@ def test_every_metric_column_listed() -> None:
         "extra",
         "shared_sales",
         "cooperation_breakdown",
+        # 站外总额单元格中的费用子明细/提示，不重复增加平铺页面或导出列。
+        "promo_service_fee",
+        "promo_sample_cost",
+        "promo_return_shipping",
+        "promo_missing_cost_count",
     }
     assert set(ProductionRow.model_fields) - internal == {c.key for c in PRODUCTION_COLUMNS}
 
