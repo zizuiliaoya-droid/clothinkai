@@ -211,7 +211,7 @@ async def create_single_goods(
     brand: Brand | None,
 ) -> GoodsMain:
     """新建单品商品：编码优先款号、全称 = 商品名称（截到 512）、简称 / 季节 / 品牌取本行（已过
-    ``sanitize_optional``，合法才有值）、一个成员行（单件成本 = 该款启用 SKU 的最高成本价）。
+    ``sanitize_optional``，合法才有值）、一个成员行（成本保留 NULL，读取时自动引用启用 SKU 的最高成本价）。
 
     审计 ``goods.create``（``actor_type="worker"``、``user_id`` = 导入人，值经 ``json_value``）。
     并发两批次同时建同一个编码 → 撞 ``uq_goods_main_code`` → 本行失败，重试走第 1 行。
@@ -235,7 +235,7 @@ async def create_single_goods(
             tenant_id=ctx.tenant_id,
             goods_main_id=goods.id,
             style_id=style.id,
-            single_goods_cost=await repo.default_cost_for_style(style.id),
+            single_goods_cost=None,  # 自动引用 SKU，后续补录或调价随读更新
             sort_order=0,
         )
     )

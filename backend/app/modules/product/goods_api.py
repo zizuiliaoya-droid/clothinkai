@@ -85,7 +85,12 @@ def _cooperation_option(goods: GoodsMainResponse) -> GoodsMainResponse:
         update={
             "total_cost": None,
             "cost_missing_count": 0,
-            "items": [item.model_copy(update={"single_goods_cost": None}) for item in goods.items],
+            "items": [
+                item.model_copy(
+                    update={"single_goods_cost": None, "effective_cost": None, "cost_source": "sku"}
+                )
+                for item in goods.items
+            ],
         }
     )
 

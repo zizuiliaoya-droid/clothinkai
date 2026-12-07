@@ -344,6 +344,10 @@ class ProductionRow(BaseModel):
     return_rate: Decimal | None = None
     confirmed_amount: Decimal
     promo_cost: Decimal
+    promo_service_fee: Decimal = Decimal("0")
+    promo_sample_cost: Decimal = Decimal("0")
+    promo_return_shipping: Decimal = Decimal("0")
+    promo_missing_cost_count: int = 0
     ad_spend: Decimal
     total_spend: Decimal
     # 千牛「支付件数」，刷单开关不扣件数
@@ -391,6 +395,8 @@ class ProductionReport(BaseModel):
     # 本期区间内有日报行或花费行的停用链接数（7e-9，页面「N 条链接已停用、未计入单品」）；
     # 两路共用同一条实时 SQL（不读汇总表），只算本期、不随刷单开关。AI 包装不给 → 0
     inactive_link_count: int = 0
+    unassigned_ad_count: int = 0
+    unassigned_ad_spend: Decimal = Decimal("0")
 
 
 class ProductionTrendPoint(BaseModel):
@@ -554,6 +560,10 @@ class BiGoodsRow(BaseModel):
     confirmed_amount: Decimal
     internal_spend: Decimal
     external_spend: Decimal
+    promo_service_fee: Decimal = Decimal("0")
+    promo_sample_cost: Decimal = Decimal("0")
+    promo_return_shipping: Decimal = Decimal("0")
+    promo_missing_cost_count: int = 0
     total_spend: Decimal
     net_roi: Decimal | None = None
 
@@ -567,6 +577,8 @@ class BiChartDatum(BaseModel):
 
 
 class BiGoodsBlock(BaseModel):
+    unassigned_ad_count: int = 0
+    unassigned_ad_spend: Decimal = Decimal("0")
     items: list[BiGoodsRow]
     roi_top: list[BiChartDatum]
     """净投产 Top10（空 ROI 不进）。"""

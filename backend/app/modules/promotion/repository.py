@@ -38,6 +38,7 @@ from app.modules.flow.engagement import (
 from app.modules.flow.matrix import FlowActor
 from app.modules.metric_config.settings import PlatformMetricSettings, hit_condition_sql
 from app.modules.negotiation.models import Negotiation
+from app.modules.product.costs import effective_member_cost_sql
 from app.modules.product.goods_models import GoodsMain, GoodsStyleItem
 from app.modules.product.models import Sku, Style
 from app.modules.promotion.display_name import (
@@ -638,28 +639,30 @@ class PromotionRepository:
         )
         return bool((await self._session.execute(stmt)).scalar_one())
 
-    async def sum_goods_sample_cost(self, goods_main_id: UUID) -> Decimal | None:
-        """商品的样品成本 = 启用成员款式的单件货品成本之和。
-
-        PRD：送拍 / 置换按 ``tb_item_id`` 查子表全部 ``is_enable=1`` 记录求和。
-        套装就是这么算出总样品成本的 —— 寄给博主的是整套衣服。
-
-        任一成员没填成本时返回 None 而不是部分合计，让调用方能区分「这套不要钱」和
-        「成本还没录」。生产上那个套装的两个成员都没有 SKU 成本价，就是后一种。
-        """
-        sql = text(
-            """
-            SELECT CASE WHEN COUNT(*) = COUNT(gi.single_goods_cost)
-                        THEN SUM(gi.single_goods_cost) ELSE NULL END AS total
-            FROM goods_style_item gi
-            WHERE gi.goods_main_id = :goods_main_id
-              AND gi.is_active = true
-            """
-        )
-        total: Decimal | None = (
-            await self._session.execute(sql, {"goods_main_id": goods_main_id})
+    async def sum_goods_sample_cost(
+        self, goods_main_id: UUID, selected_skus: Sequence[tuple[UUID, UUID]] | None = None
+    ) -> Decimal | None:
+        """启用成员各一件；覆盖优先，自动成本取实际规格，无选择则取参考价。"""
+        chosen = """SELECT selected.sku_id FROM
+            unnest(CAST(:style_ids AS uuid[]), CAST(:sku_ids AS uuid[]))
+            AS selected(style_id, sku_id) WHERE selected.style_id=gi.style_id"""
+        cost = effective_member_cost_sql(selected_sku=chosen)
+        sql = text(f"""
+            SELECT CASE WHEN COUNT(*) = COUNT(member_cost) THEN SUM(member_cost) END
+            FROM (SELECT {cost} AS member_cost FROM goods_style_item gi
+                  WHERE gi.goods_main_id=:goods_main_id AND gi.is_active) members
+        """)
+        rows = selected_skus or []
+        return (
+            await self._session.execute(
+                sql,
+                {
+                    "goods_main_id": goods_main_id,
+                    "style_ids": [style for style, _ in rows],
+                    "sku_ids": [sku for _, sku in rows],
+                },
+            )
         ).scalar_one_or_none()
-        return total
 
     # ----------------------- write ----------------------- #
 

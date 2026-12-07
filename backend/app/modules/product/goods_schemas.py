@@ -58,7 +58,7 @@ class GoodsStyleItemIn(BaseModel):
 
     style_id: UUID
     single_goods_cost: Decimal | None = Field(default=None, ge=0, decimal_places=2)
-    """该款在该商品下的单件货品成本。不传则建档时从款式的 SKU 成本价取。"""
+    """该款在该商品下的单件货品成本。NULL 表示自动引用当前有效 SKU 成本，非 NULL 为手工覆盖。"""
 
     sort_order: int = 0
 
@@ -74,6 +74,8 @@ class GoodsStyleItemResponse(BaseModel):
     style_name: str | None = None
     style_short_name: str | None = None
     single_goods_cost: Decimal | None = None
+    effective_cost: Decimal | None = None
+    cost_source: Literal["manual", "sku"] = "sku"
     sort_order: int = 0
     is_active: bool = True
 

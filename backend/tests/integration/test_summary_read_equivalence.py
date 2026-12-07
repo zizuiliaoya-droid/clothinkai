@@ -39,6 +39,7 @@ from app.modules.metric_config.service import PlatformMetricSettingService
 from app.modules.metric_config.settings import DEFAULT_LIKE_COEFFICIENTS
 from app.modules.product.goods_models import GoodsMain, GoodsStyleItem
 from app.modules.product.platform_product_models import PlatformProduct
+from app.modules.promotion.models import Promotion
 from app.modules.promotion.urge_calculator import get_today
 from app.modules.report.advanced_repository import (
     PRODUCTION_COUNT_COLUMNS,
@@ -636,6 +637,10 @@ async def _seed_channels(
 # 投产行的冻结键集合：R3 起一行 = （商品, 渠道），多了 channel 与 link_count，
 # 以及 S2 的支付件数 / 站内加购 / 站内加购成本 / 站外加购 / 退货前投产比、S3 的近 7 天三列
 _PRODUCTION_ROW_KEYS = {
+    "promo_service_fee",
+    "promo_sample_cost",
+    "promo_return_shipping",
+    "promo_missing_cost_count",
     "shared_sales",
     "cooperation_breakdown",
     "goods_id",
@@ -3216,6 +3221,21 @@ async def _seed_bi(
     """``_seed``（两商品 + 刷单 + 手填 + 全部催发状态）+ 店铺日期并集 + pr1 的月目标篇数。"""
     seeded = await _seed(
         session, tenant, product_factory, blogger_factory, promotion_factory, factory
+    )
+    # 新分项与未归属提示也用非零场景验证两条读路径，不能让默认0掩盖漏投影。
+    await session.execute(
+        update(Promotion)
+        .where(Promotion.tenant_id == tenant.id, Promotion.publish_status == "已发布")
+        .values(return_shipping_fee=Decimal("5"))
+    )
+    session.add(
+        AdDaily(
+            tenant_id=tenant.id,
+            platform_id_snapshot="SYNTHETIC-UNASSIGNED",
+            date=M_LO,
+            cost=Decimal("7"),
+            extra={"主体类型": "商品"},
+        )
     )
     session.add(
         TargetPlanning(

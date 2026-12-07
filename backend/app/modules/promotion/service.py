@@ -307,6 +307,7 @@ class PromotionService(
             quote_amount=quote_amount,
             goods_main_id=goods_main_id,
             sku=sku,
+            selected_skus=item_rows,
         )
         style_short_name = style.short_name or style.style_name
 

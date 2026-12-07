@@ -138,14 +138,11 @@ class GoodsService:
     async def _write_items(self, goods: GoodsMain, items: builtins.list[GoodsStyleItemIn]) -> None:
         """整体替换成员行，并把 ``is_suit`` 同步为「成员数 ≥ 2」。
 
-        没填成本的成员回落到款式 SKU 的成本价 —— 建档时少填一个字段，
-        套装总成本仍然算得出来。
+        NULL 保留自动引用语义，读取时按当前 SKU 计算，不固化缺省值。
         """
         await self._repo.delete_items(goods.id)
         for order, item in enumerate(items):
             cost = item.single_goods_cost
-            if cost is None:
-                cost = await self._repo.default_cost_for_style(item.style_id)
             self._repo.add_item(
                 GoodsStyleItem(
                     tenant_id=goods.tenant_id,
@@ -171,13 +168,15 @@ class GoodsService:
                 style_name=r["style_name"],
                 style_short_name=r["style_short_name"],
                 single_goods_cost=r["single_goods_cost"],
+                effective_cost=r["effective_cost"],
+                cost_source="manual" if r["single_goods_cost"] is not None else "sku",
                 sort_order=r["sort_order"],
                 is_active=r["is_active"],
             )
             for r in item_rows
         ]
         active = [i for i in items if i.is_active]
-        costs = [i.single_goods_cost for i in active if i.single_goods_cost is not None]
+        costs = [i.effective_cost for i in active if i.effective_cost is not None]
         brand_name: str | None = None
         if goods.brand_id is not None:
             brand = await self._session.get(Brand, goods.brand_id)
@@ -477,6 +476,8 @@ class GoodsService:
                             style_name=i["style_name"],
                             style_short_name=i["style_short_name"],
                             single_goods_cost=i["single_goods_cost"],
+                            effective_cost=i["effective_cost"],
+                            cost_source="manual" if i["single_goods_cost"] is not None else "sku",
                             sort_order=i["sort_order"],
                             is_active=i["is_active"],
                         )

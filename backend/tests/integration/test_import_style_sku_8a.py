@@ -635,7 +635,15 @@ class TestNewObjects:
         await env.run([env.row("C", "C1", 成本价="60"), env.row("C", "C2", 规格="L", 成本价="65")])
         goods = await env.goods_row(env.sc("C"))
         [item] = await env.goods_items(goods.id)
-        assert item.single_goods_cost == Decimal("60.00")  # 建商品时只有第 1 行的 SKU
+        assert item.single_goods_cost is None  # 不固化首行60，后来导入的规格也进入自动参考价。
+        from app.modules.product.costs import effective_member_cost_sql
+
+        effective = await env.one(
+            f"SELECT {effective_member_cost_sql()} AS cost FROM goods_style_item gi WHERE gi.goods_main_id=:gid AND gi.style_id=:sid",
+            gid=goods.id,
+            sid=item.style_id,
+        )
+        assert effective.cost == Decimal("65.00")
 
 
 @pytest.mark.integration
