@@ -27,6 +27,8 @@ export interface LineDrawerProps {
   defaultTab?: string;
   /** 头信息右侧的附加内容（如动作按钮）。 */
   extra?: ReactNode;
+  /** 调用方提供的只读摘要，放在时间线之前；仅在主线可读时显示。 */
+  summary?: ReactNode;
 }
 
 export const LINE_NOT_FOUND_TEXT = "看不到这条记录（没有权限，或单据已删除）";
@@ -39,6 +41,7 @@ export function LineDrawer({
   tabs,
   defaultTab,
   extra,
+  summary,
 }: LineDrawerProps) {
   const readOnly = useReadOnlySupport();
   const { token } = theme.useToken();
@@ -90,6 +93,7 @@ export function LineDrawer({
         <Typography.Text>{LINE_NOT_FOUND_TEXT}</Typography.Text>
       ) : (
         <Space direction="vertical" size={16} style={{ width: "100%" }}>
+          {summary}
           {(promo || neg) && <CooperationConditionsLoader key={promo?.id ?? neg!.id} kind={promo ? "promotion" : "negotiation"} id={promo?.id ?? neg!.id} />}
           <LineTimeline data={data} />
           {displayed && !readOnly && data.line_id === lineId && <CommentReadTracker key={lineId} lineId={lineId} data={data} />}

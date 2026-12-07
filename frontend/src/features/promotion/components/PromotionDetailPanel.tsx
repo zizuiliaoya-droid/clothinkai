@@ -80,6 +80,7 @@ export function PromotionDetailPanel({
           {data.quote_amount != null && (
             <Descriptions.Item label="报价">¥{data.quote_amount}</Descriptions.Item>
           )}
+          {data.remark?.trim() && <Descriptions.Item label="备注" span={2}><span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{data.remark}</span></Descriptions.Item>}
         </Descriptions>
       </FieldBlock>
       <FieldBlock

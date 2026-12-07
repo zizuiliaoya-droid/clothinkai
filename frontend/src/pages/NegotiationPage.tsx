@@ -36,6 +36,7 @@ import {
   type NegotiationFormTarget,
 } from "@/features/negotiation/components/NegotiationFormModal";
 import { NegotiationReceiverModal } from "@/features/negotiation/components/NegotiationReceiverModal";
+import { NegotiationRemarkPanel } from "@/features/negotiation/components/NegotiationRemarkPanel";
 import { useNegotiationFeedback } from "@/features/negotiation/components/useNegotiationFeedback";
 import { rejectionDeadline } from "@/features/negotiation/negotiationDialogs";
 import type {
@@ -308,6 +309,18 @@ export function NegotiationPage() {
     },
     { title: "对接PR", dataIndex: "pr_name", width: 100, render: (v) => v || "—" },
     {
+      title: "备注",
+      dataIndex: "remark",
+      width: 220,
+      className: LINE_ROW_IGNORE_CLASS,
+      render: (remark: string | null, row) => remark?.trim() ? (
+        <div>
+          <div style={{ display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{remark}</div>
+          <Button type="link" size="small" style={{ paddingInline: 0 }} onClick={() => { closeLine(); setLineRow(row); }}>查看备注</Button>
+        </div>
+      ) : "—",
+    },
+    {
       title: "状态",
       dataIndex: "status",
       width: 170,
@@ -486,7 +499,7 @@ export function NegotiationPage() {
         } : undefined}
         rowClassName={(r) => (r.overdue ? `${LINE_ROW_CLASS} negotiation-row-overdue` : LINE_ROW_CLASS)}
         onRow={(r) => lineRowProps(() => { closeLine(); setLineRow(r); })}
-        scroll={{ x: 1300 }}
+        scroll={{ x: 1520 }}
         pagination={{
           current: data?.page ?? 1,
           pageSize: data?.page_size ?? 20,
@@ -502,6 +515,7 @@ export function NegotiationPage() {
         onClose={closeLine}
         goodsName={displayedLine ? displayedLine.display_short_name ?? displayedLine.style_name : null}
         bloggerName={displayedLine?.blogger_nickname}
+        summary={displayedLine && <NegotiationRemarkPanel key={`remark-${displayedLine.id}`} negotiationId={displayedLine.id} />}
       />
       <NegotiationFormModal target={formTarget} onClose={() => setFormTarget(null)} />
       <BulkCreateModal open={bulkCreateOpen} onClose={() => setBulkCreateOpen(false)} onEdit={row => {setBulkCreateOpen(false); openEdit(row);}} />

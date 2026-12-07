@@ -192,6 +192,18 @@ function gateError(missing: { key: string; label: string }[]) {
 }
 
 describe("NegotiationFormModal", () => {
+  it("草稿的历史备注能回填编辑并按原字段保存，不自动提交", async () => {
+    const draft = row({remark: "以前约稿，未发文"});
+    api.updateNegotiation.mockResolvedValue(draft);
+    render(wrap(<NegotiationFormModal target={{editing: draft}} onClose={() => {}} />));
+    await screen.findByText("白色 / S");
+    expect((screen.getByLabelText("备注") as HTMLTextAreaElement).value).toBe("以前约稿，未发文");
+    const remark = "以前约稿，已发文\n等待员工补链接";
+    fireEvent.change(screen.getByLabelText("备注"), {target: {value: remark}});
+    fireEvent.click(button("保存草稿"));
+    await waitFor(() => expect(api.updateNegotiation).toHaveBeenCalledWith("n-1", expect.objectContaining({remark})));
+    expect(api.submitNegotiation).not.toHaveBeenCalled();
+  });
   it("直接切换到单品只发送本单成员，清除旧销售链接后重新归集", async () => {
     api.updateNegotiation.mockResolvedValue(row());
     render(wrap(<NegotiationFormModal target={{editing: row({sales_platform_product_id: "pp-old"})}} onClose={() => {}} />));
@@ -486,6 +498,20 @@ describe("NegotiationFormModal", () => {
 });
 
 describe("ManagerReviewModal / FinalReviewModal", () => {
+  it.each(["主管待审", "待老板审核", "待补收货地址"] as const)("%s 可读取完整旧备注并保留换行", async status => {
+    const remark = "历史已发文\n还没付款";
+    const record = row({status, remark});
+    api.getNegotiation.mockResolvedValue(record);
+    const target = {row: record, action: {state: "enabled" as const}};
+    render(wrap(status === "主管待审" ? <ManagerReviewModal target={target} onClose={() => {}} />
+      : status === "待老板审核" ? <FinalReviewModal target={target} onClose={() => {}} />
+        : <NegotiationReceiverModal target={target} onClose={() => {}} />));
+    const text = await screen.findByText("历史已发文 还没付款");
+    expect(text.textContent).toBe(remark);
+    expect(text.style.whiteSpace).toBe("pre-wrap");
+    expect(api.reviewNegotiation).not.toHaveBeenCalled();
+    expect(api.confirmNegotiationReceiver).not.toHaveBeenCalled();
+  });
   it.each(["主管待审", "待老板审核"] as const)("%s 摘要提示颜色尺码未选", async status => {
     const target = {row: row({status, items: [item({sku_id: null, color: null, size: null})]}), action: {state: "enabled" as const}};
     render(wrap(status === "主管待审" ? <ManagerReviewModal target={target} onClose={() => {}} /> : <FinalReviewModal target={target} onClose={() => {}} />));
