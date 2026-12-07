@@ -42,7 +42,7 @@ export function NegotiationSummary({ row: initialRow }: Props) {
         <Descriptions.Item label="服务费">¥{Number(row.quote_amount).toFixed(2)}</Descriptions.Item>
       )}
       <Descriptions.Item label="对接PR">{row.pr_name ?? "—"}</Descriptions.Item>
-      {row.remark && <Descriptions.Item label="备注">{row.remark}</Descriptions.Item>}
+      {row.remark?.trim() && <Descriptions.Item label="备注"><span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{row.remark}</span></Descriptions.Item>}
     </Descriptions>
     </>
   );

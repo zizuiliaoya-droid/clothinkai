@@ -71,6 +71,7 @@ beforeEach(() => {
   countsMock.mockReset();
   submitMock.mockReset();
   detailMock.mockReset();
+  detailMock.mockResolvedValue(row());
   lineEventsMock.mockReset();
   countsMock.mockResolvedValue({});
   lineEventsMock.mockResolvedValue({
@@ -184,6 +185,47 @@ async function openMenu(index = 0): Promise<string[]> {
 }
 
 describe("NegotiationPage", () => {
+  it("已保存备注可从列表点击查看，抽屉读取完整多行文字且不改变发布状态", async () => {
+    listMock.mockResolvedValue(pageOf([row({remark: "历史约稿：已发文", status: "已定稿", ui: {actions: {}}})]));
+    const remark = "历史约稿：已发文\n仍需补发文链接 <script>不要执行</script>";
+    detailMock.mockResolvedValue(row({remark, status: "已定稿", ui: {actions: {}}}));
+    renderPage();
+    expect(await screen.findByText("历史约稿：已发文")).toBeTruthy();
+    const trigger = screen.getByRole("button", {name: "查看备注"});
+    expect(trigger.tabIndex).toBe(0);
+    fireEvent.click(trigger);
+    const panel = await screen.findByRole("region", {name: "谈款备注"});
+    await waitFor(() => expect(panel.textContent).toContain(remark));
+    const text = panel.querySelector(".ant-typography:last-child") as HTMLElement;
+    expect(text.style.whiteSpace).toBe("pre-wrap");
+    expect(panel.querySelector("script")).toBeNull();
+    expect(detailMock).toHaveBeenCalledWith("n-1");
+    expect(submitMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", {name: /操作/})).toBeNull();
+  });
+
+  it("主线拒绝访问时不加载备注，空备注没有查看按钮", async () => {
+    listMock.mockResolvedValue(pageOf([row({remark: "旧列表中的备注"}), row({id: "n-2", remark: "  \n "})]));
+    lineEventsMock.mockRejectedValue({response: {status: 403}});
+    renderPage();
+    const triggers = await screen.findAllByRole("button", {name: "查看备注"});
+    expect(triggers).toHaveLength(1);
+    fireEvent.click(triggers[0]);
+    expect(await screen.findByText(/看不到这条记录/)).toBeTruthy();
+    expect(screen.queryByRole("region", {name: "谈款备注"})).toBeNull();
+    expect(detailMock).not.toHaveBeenCalled();
+  });
+
+  it("备注详情加载失败时不在抽屉中回显旧行备注", async () => {
+    listMock.mockResolvedValue(pageOf([row({remark: "旧列表备注"})]));
+    detailMock.mockRejectedValue({response: {status: 403}});
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", {name: "查看备注"}));
+    const panel = await screen.findByRole("region", {name: "谈款备注"});
+    expect(await within(panel).findByText("备注加载失败，请关闭后重试")).toBeTruthy();
+    expect(panel.textContent).not.toContain("旧列表备注");
+  });
+
   it("通知深链不依赖列表所在页，并把待跟进筛选传给接口", async () => {
     const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
     listMock.mockResolvedValue(pageOf([]));

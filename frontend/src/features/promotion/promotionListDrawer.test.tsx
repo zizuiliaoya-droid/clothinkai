@@ -242,6 +242,23 @@ it("发文状态旁显示同平台双账号链接，点击不会打开行抽屉"
   expect(screen.getByTestId("location")).toHaveTextContent("");
 });
 
+it.each([true, false])("转推广的旧备注沿用合作信息权限显示：%s", async canRead => {
+  api.getBlogger.mockResolvedValue({id: "b1", nickname: "合成博主", platform: "小红书", xiaohongshu_id: "synthetic"});
+  const remark = "员工注明历史已发文\n仍待补实际链接";
+  const detail = promotion({remark, ui: {actions: {}, fields: canRead ? {cooperation: {state: "read"}} : {}}});
+  renderPage([promotion()], detail, PAGE_UI_NONE);
+  fireEvent.click((await screen.findAllByText("B1102"))[0]);
+  await waitFor(() => expect(api.getPromotion).toHaveBeenCalledWith("p1"));
+  if (canRead) {
+    const text = await screen.findByText("员工注明历史已发文 仍待补实际链接");
+    expect(text.textContent).toBe(remark);
+    expect(text).toHaveStyle({whiteSpace: "pre-wrap", overflowWrap: "anywhere"});
+  } else {
+    expect(screen.queryByText("员工注明历史已发文 仍待补实际链接")).toBeNull();
+  }
+  expect(detail.publish_status).toBe("未发布");
+});
+
 function drawer(): HTMLElement {
   return document.querySelector(".ant-drawer-open .ant-drawer-content") as HTMLElement;
 }
