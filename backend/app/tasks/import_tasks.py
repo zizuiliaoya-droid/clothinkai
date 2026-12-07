@@ -601,8 +601,10 @@ async def _write_job_failed_bypass(
 
 
 def _parse_failure_reason(exc: Exception) -> str:
-    """解析失败写进 ``error_summary`` 的文字：版式找不到给用户看的提示，其余只记异常类名。"""
-    if isinstance(exc, LayoutNotFoundError):
+    """已知版式/格式错误给可操作提示；其余只记异常类名，避免原始内容泄漏。"""
+    from app.modules.importer.xls_reader import XlsFormatError
+
+    if isinstance(exc, LayoutNotFoundError | XlsFormatError):
         return str(exc)
     return f"parse_error:{type(exc).__name__}"
 
@@ -610,7 +612,7 @@ def _parse_failure_reason(exc: Exception) -> str:
 def _parse_rows(
     raw: bytes, filename: str, layout: XlsxLayout | None = None, *, percent_formats: bool = False
 ) -> list[tuple[int, dict[str, Any]]]:
-    """解析 CSV / XLSX 为 [(row_number, {col: value}), ...]（row_number 从 1 起，不含表头）。
+    """解析 CSV / XLSX / BIFF XLS 为 [(row_number, {col: value}), ...]。
 
     - CSV：utf-8-sig（兼容 BOM）+ DictReader；不看版式
     - XLSX：openpyxl ``read_only=True, data_only=True``（流式 + 读公式计算值，不执行宏）；
@@ -621,6 +623,10 @@ def _parse_rows(
         return _parse_csv(raw)
     if name.endswith(".xlsx"):
         return _parse_xlsx(raw, layout, percent_formats=percent_formats)
+    if name.endswith(".xls"):
+        from app.modules.importer.xls_reader import parse_xls
+
+        return parse_xls(raw, layout, percent_formats=percent_formats)
     raise ValueError(f"unsupported file extension: {filename}")
 
 
