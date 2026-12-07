@@ -82,11 +82,11 @@ export function PublishModal({ open, target, onCancel, onDone }: Props) {
         {accounts ? accounts.map((account, i) => <Card key={account.account_id} size="small" style={{marginBottom: 12}}
           title={<>{accountLabel(account)}{account.account_id === data.account_snapshot?.primary_account_id && <Tag style={{marginLeft: 8}}>主账号</Tag>}</>}>
           <Form.Item name={["rows", i, "publish_url"]} label="发布链接" rules={[urlRule]}><Input maxLength={512} placeholder="该账号本次发文的真实链接；未发布可留空" /></Form.Item>
-          <Form.Item name={["rows", i, "actual_publish_date"]} label="实际发布日期"><DatePicker disabledDate={disableFutureDate} /></Form.Item>
+          <Form.Item name={["rows", i, "actual_publish_date"]} label="实际发布日期" extra="可补录历史日期，请按该账号实际发文日期填写"><DatePicker disabledDate={disableFutureDate} /></Form.Item>
           <Form.Item name={["rows", i, "like_count"]} label="账号点赞（选填）" extra="仅作该账号发布记录，报表仍使用主单的7天数据。"><InputNumber min={0} max={2147483647} precision={0} /></Form.Item>
         </Card>) : <>
           <Form.Item name="publish_url" label="发布链接" rules={[{required: true, message: "请输入发布链接"}, urlRule]}><Input maxLength={512} placeholder="https://…" /></Form.Item>
-          <Form.Item name="actual_publish_date" label="实际发布日期" rules={[{required: true, message: "请选择发布日期"}]}><DatePicker disabledDate={disableFutureDate} /></Form.Item>
+          <Form.Item name="actual_publish_date" label="实际发布日期" extra="可补录历史日期，请按实际发文日期填写" rules={[{required: true, message: "请选择发布日期"}]}><DatePicker disabledDate={disableFutureDate} /></Form.Item>
         </>}
         {firstPublish && <Form.Item label="品牌词评论截图" extra={data.brand_comment_attachment_id ? "已有截图，无需重复上传。" : "登记主账号发布时必需；仅保存其他账号的部分记录可以稍后补图。"}>
           {data.brand_comment_attachment_id ? <Typography.Text type="secondary">已上传品牌词评论截图</Typography.Text>

@@ -83,10 +83,10 @@ class TestCreatePromotion:
             assert response.settlement_status == "未核查"
             assert response.is_active is True
             # internal_code 格式：<前缀><yyMMdd><0001>
-            # 日期段跟「建单当天」走，不是请求里传的 cooperation_date（PRD 改动 5）
+            # 直接补录的新单按实际合作日期编号，不改真实创建时间。
             assert response.internal_code.endswith("0001")
-            assert get_today().strftime("%y%m%d") in response.internal_code
-            assert response.cooperation_date == get_today()
+            assert "260526" in response.internal_code
+            assert response.cooperation_date == date(2026, 5, 26)
         finally:
             tenant_id_ctx.reset(token)
 
@@ -512,9 +512,7 @@ class TestSequenceGeneration:
             blogger = await blogger_factory.blogger()
             svc = PromotionService(session)
 
-            # HTTP 建单的合作日期一律是当天（PRD 改动 5），没法再通过 service 造两个
-            # 不同日期的单。但「按日期分别计数」的逻辑仍然要守住 —— Excel 导入历史数据
-            # 走的就是带日期参数的那条路径。所以降到仓储层直接验。
+            # 按日期分别计数；未传合作日期的 HTTP 建单仍然使用今天。
             seq_day1_first = await svc._repo.next_internal_sequence(
                 tenant_id=tenant_a.id, date_key=date(2026, 5, 26)
             )
@@ -1447,7 +1445,8 @@ class TestThreeModeReviewFlow:
         finally:
             tenant_id_ctx.reset(token)
 
-    async def test_cooperation_date_is_forced_to_today(
+    @pytest.mark.parametrize("reviewed_copy", [False, True])
+    async def test_historical_cooperation_date_only_for_direct_creation(
         self,
         session: AsyncSession,
         tenant_a: Any,
@@ -1455,11 +1454,9 @@ class TestThreeModeReviewFlow:
         admin_role: Any,
         product_factory: Any,
         blogger_factory: Any,
+        reviewed_copy: bool,
     ) -> None:
-        """合作日期由服务端取当天，前端传的值不生效（PRD 改动 5）。
-
-        日期往前挑会改掉 internal_code 的日期段，也会让新单落进已经对过账的区间。
-        """
+        """直接补录采用历史日期，谈款定稿保持今天；审计时间不回填。"""
         token = tenant_id_ctx.set(tenant_a.id)
         try:
             user = await factory.user(tenant_a, roles=[admin_role])
@@ -1471,13 +1468,16 @@ class TestThreeModeReviewFlow:
                     style_id=style.id,
                     blogger_id=blogger.id,
                     platform="小红书",
-                    cooperation_date=date(2020, 1, 1),  # 前端硬塞一个旧日期
+                    cooperation_date=date(2020, 1, 1),
                 ),
                 user,
+                reviewed_negotiation_copy=reviewed_copy,
             )
-            assert resp.cooperation_date == get_today()
+            expected = get_today() if reviewed_copy else date(2020, 1, 1)
+            assert resp.cooperation_date == expected
             assert resp.internal_code.endswith("0001") or resp.internal_code[-4:].isdigit()
-            # internal_code 的日期段跟着今天走
-            assert get_today().strftime("%y%m%d") in resp.internal_code
+            assert expected.strftime("%y%m%d") in resp.internal_code
+            assert resp.created_at.year != 2020
+            assert resp.reviewed_at is None
         finally:
             tenant_id_ctx.reset(token)

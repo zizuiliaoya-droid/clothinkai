@@ -1,6 +1,6 @@
 """PR9快照、整组修改与主平台报表隔离。"""
 
-from datetime import UTC, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -22,6 +22,38 @@ from app.modules.promotion.service import PromotionService
 from app.modules.promotion.urge_calculator import get_today
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
+
+
+@pytest.mark.parametrize("role", ["admin", "pr_manager", "pr"])
+async def test_direct_historical_creation_keeps_existing_role_gate(
+    session, flow_users, product_factory, blogger_factory, role
+):
+    from tests.integration.test_promotion_shipping import _call
+
+    style = await product_factory.style()
+    blogger = await blogger_factory.blogger()
+    response = await _call(
+        session,
+        getattr(flow_users, role),
+        "POST",
+        "/api/promotions/",
+        {
+            "style_id": str(style.id),
+            "blogger_id": str(blogger.id),
+            "platform": "小红书",
+            "cooperation_mode": "寄拍",
+            "cooperation_date": "2020-01-02",
+        },
+    )
+    if role == "pr":
+        assert response.status_code == 403
+        return
+    assert response.status_code == 201, response.text
+    data = response.json()
+    assert data["cooperation_date"] == "2020-01-02"
+    assert "200102" in data["internal_code"]
+    assert datetime.fromisoformat(data["created_at"]).year != 2020
+    assert data["reviewed_at"] is None and data["actual_publish_date"] is None
 
 
 @pytest.fixture(autouse=True)
@@ -155,7 +187,7 @@ async def test_platform_replace_is_atomic_and_primary_remains_authoritative(
     )
     assert matched.total == 1 and matched.items[0].id == p.id
     assert matched.items[0].extra_platforms == ["抖音"]
-    assert matched.items[0].platform_posts == []
+    assert matched.items[0].platform_posts == after.platform_posts
     assert not (await svc.replace_platform_posts(p.id, [], flow_users.pr)).platform_posts
     count = (
         await session.execute(

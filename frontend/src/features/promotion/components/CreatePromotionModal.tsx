@@ -150,6 +150,7 @@ export function CreatePromotionModal({ open, onClose }: Props) {
           <Form.Item
             name="cooperation_date"
             label="合作日期"
+            tooltip="补录历史合作请选择实际合作日期；创建时间仍记录本次操作时间"
             rules={[{ required: true, message: "请选择合作日期" }]}
           >
             <DatePicker style={{ width: 180 }} />

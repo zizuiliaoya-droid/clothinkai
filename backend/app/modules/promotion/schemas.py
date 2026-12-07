@@ -80,9 +80,8 @@ class PromotionBase(BaseModel):
     cooperation_date: date | None = None
     """合作日期。
 
-    HTTP 建单时**忽略此字段**，服务端一律取建单当天（PRD 改动 5：自动生成、不可改）。
-    保留它只为兼容旧客户端的请求体，不报错但也不生效。Excel 导入走另一条路径，
-    那里仍然按文件里的日期落库 —— 不然历史数据导不进来。
+    主管/admin 直接补录采用传入日期，缺省今天；谈款定稿仍按建单当天。
+    不修改创建/审批等审计时间，已有推广单的合作日期不可编辑。
     """
 
     scheduled_publish_date: date | None = None

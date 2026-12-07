@@ -57,6 +57,7 @@ import { AmountLogPanel } from "@/features/promotion/components/AmountLogPanel";
 import { CancelPromotionModal } from "@/features/promotion/components/CancelPromotionModal";
 import { ChangeGoodsModal } from "@/features/promotion/components/ChangeGoodsModal";
 import { CreatePromotionModal } from "@/features/promotion/components/CreatePromotionModal";
+import { PromotionPublishLinks } from "@/features/promotion/components/PromotionPublishLinks";
 import { PromotionDetailPanel } from "@/features/promotion/components/PromotionDetailPanel";
 import { UrgeRecordsPanel } from "@/features/promotion/components/UrgeRecordsPanel";
 import { promotionUrgeRecordsKey } from "@/features/urge/api";
@@ -577,8 +578,11 @@ export function PromotionListPage() {
     {
       title: "是否发布",
       dataIndex: "publish_status",
-      width: 100,
-      render: (v: string) => <Tag color={statusColor[v]}>{v}</Tag>,
+      width: 190,
+      render: (v: string, row) => <Space direction="vertical" size={4}>
+        <Tag color={statusColor[v]}>{v}</Tag>
+        <PromotionPublishLinks promotion={row} />
+      </Space>,
     },
     {
       title: "点赞量",

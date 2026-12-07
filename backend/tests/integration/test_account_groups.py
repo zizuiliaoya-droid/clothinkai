@@ -44,6 +44,7 @@ from app.modules.promotion.models import Promotion
 from app.modules.promotion.schemas import (
     GoodsItemIn,
     PlatformPostIn,
+    PromotionListFilters,
     PromotionReviewRequest,
 )
 from app.modules.promotion.service import PromotionService
@@ -297,6 +298,46 @@ async def obligation_promotion(
             row.publish_url, row.actual_publish_date = promo.publish_url, promo.actual_publish_date
     await session.flush()
     return promo
+
+
+@pytest.mark.parametrize("role", ["pr", "pr_manager", "admin", "operations", "finance"])
+async def test_list_account_posts_match_detail_acl_and_use_one_batch(
+    session, flow_users, product_factory, blogger_factory, promotion_factory, monkeypatch, role
+):
+    """同平台双账号/部分履约：列表沿用详情权限，不产生逐单查询。"""
+    from app.modules.promotion import platform_posts
+
+    promo = await obligation_promotion(
+        session,
+        flow_users,
+        product_factory,
+        blogger_factory,
+        promotion_factory,
+        amount=Decimal("300"),
+    )
+    service = PromotionService(session)
+    user = getattr(flow_users, role)
+    if role == "finance":
+        # 财务连推广读取权限都没有，不能借新增列表链接扩大读取范围。
+        with pytest.raises(PermissionDeniedError):
+            await service.get_promotion(promo.id, user)
+        response = await _call(session, user, "GET", "/api/promotions/", None)
+        assert response.status_code == 403
+        return
+    detail = await service.get_promotion(promo.id, user)
+    batched = AsyncMock(wraps=platform_posts.posts_by_promotion)
+    monkeypatch.setattr(platform_posts, "posts_by_promotion", batched)
+    page = await service.list_promotions(
+        filters=PromotionListFilters(), page=1, page_size=100, user=user
+    )
+    item = next(row for row in page.items if row.id == promo.id)
+    assert item.platform_posts == detail.platform_posts
+    assert batched.await_count == 1
+    assert batched.await_args.kwargs["tenant_id"] == user.tenant_id
+    if role in ("pr", "pr_manager", "admin"):
+        assert len(item.platform_posts) == 2
+        assert len({p.account_id for p in item.platform_posts}) == 2
+        assert sum(p.publish_url is not None for p in item.platform_posts) == 1
 
 
 @pytest.mark.usefixtures("cross_unit_event_bus")

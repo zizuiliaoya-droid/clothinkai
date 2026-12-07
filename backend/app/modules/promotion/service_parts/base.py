@@ -1194,7 +1194,7 @@ class PromotionServiceBase:
                     p.platform for p in platform_posts if p.platform != promotion.platform
                 )
             ),
-            platform_posts=platform_posts if view != "list" else [],
+            platform_posts=platform_posts,
             account_snapshot=AccountSnapshot.model_validate(
                 visible_snapshot(promotion.account_snapshot, ctx)
             )
