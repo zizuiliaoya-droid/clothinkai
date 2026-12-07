@@ -1,3 +1,5 @@
+import { AdAssignmentNotice } from "../components/AdAssignmentNotice";
+import { PromotionCostParts } from "../components/PromotionCostParts";
 // BI Tab2 单品分析（7e R6，设计 2.6 / Q18）：商品下拉（选项 = 本区间单品表的商品）+ 单品 KPI 5 卡
 // + 金额趋势 / 净投产趋势（/bi/goods/{id}/trend）+ 笔记散点（/bi/goods/{id}/notes）。
 // 区间用 BI 响应的实际起止，单品块与趋势跟刷单开关；不显示商品编码（补充 2）。
@@ -71,7 +73,7 @@ export function GoodsAnalysisTab({ data, loading, granularity, goodsId, onGoodsC
   });
 
   if (!loading && data && items.length === 0) {
-    return <>{selectionNotice}<Empty description="这段时间没有单品数据" /></>;
+    return <>{selectionNotice}<AdAssignmentNotice count={data.goods.unassigned_ad_count} spend={data.goods.unassigned_ad_spend} /><Empty description="这段时间没有单品数据" /></>;
   }
 
   const points = trendQuery.data?.points ?? [];
@@ -128,6 +130,8 @@ export function GoodsAnalysisTab({ data, loading, granularity, goodsId, onGoodsC
       {trendQuery.isError ? (
         <Alert type="error" showIcon message="单品趋势加载失败，请稍后重试" />
       ) : null}
+      <AdAssignmentNotice count={data?.goods.unassigned_ad_count} spend={data?.goods.unassigned_ad_spend} />
+      {selected && <PromotionCostParts parts={selected} />}
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={12}>
           <Card title="金额趋势" loading={loading || trendQuery.isLoading} style={{ height: "100%" }}>

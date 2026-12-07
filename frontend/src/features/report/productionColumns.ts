@@ -7,6 +7,8 @@ import { formatMoney } from "@/utils/money";
 // 列名同快照表头，只有 PRODUCTION_TITLE_EXCEPTIONS 里的列有意不同（见那里的说明）。
 // 主图、趋势是页面专有列，不在键常量里。要渲染 JSX 的格子在 components/ProductionCells.tsx。
 import { createElement } from "react";
+import { Space } from "antd";
+import { PromotionCostParts } from "./components/PromotionCostParts";
 import type { ColumnsType } from "antd/es/table";
 import {
   ProductionGoodsCell,
@@ -161,6 +163,11 @@ export function buildProductionColumns({
         render: (_: string | null, row: ProductionRow) => createElement(ProductionGoodsCell, { row }),
       };
     }
+    if (key === "promo_cost") return {
+      title: spec.title, key, dataIndex: key, width: 200,
+      render: (value: string, row: ProductionRow) => createElement(Space, { direction: "vertical", size: 0 },
+        renderValue("money", value), createElement(PromotionCostParts, { parts: row })),
+    };
     return {
       title: key === "pay_orders" ? createElement(ProductionPayOrdersTitle) : spec.title,
       key,

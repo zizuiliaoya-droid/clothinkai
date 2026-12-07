@@ -141,6 +141,7 @@ export function StyleEditModal({
       void qc.invalidateQueries({ queryKey: ["styles"] });
       void qc.invalidateQueries({ queryKey: ["goods"] });
       void qc.invalidateQueries({ queryKey: ["production"] });
+      void qc.invalidateQueries({ queryKey: ["bi-dashboard"] });
       void qc.invalidateQueries({ queryKey: ["promotions"] });
       onSaved?.(saved);
       onClose();

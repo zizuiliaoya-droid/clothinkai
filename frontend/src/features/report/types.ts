@@ -266,6 +266,10 @@ export interface ProductionRow {
   gross_profit: string | null;
   gross_margin_rate: string | null;
   extra?: Record<string, unknown>;
+  promo_service_fee?: string;
+  promo_sample_cost?: string;
+  promo_return_shipping?: string;
+  promo_missing_cost_count?: number;
 }
 
 /** 近 7 天区间（租户时区 T-7 ~ T-1）。 */
@@ -275,6 +279,8 @@ export interface Recent7Range {
 }
 
 export interface ProductionReport {
+  unassigned_ad_count?: number;
+  unassigned_ad_spend?: string;
   items: ProductionRow[];
   previous: ProductionRow[] | null;
   recent7_range: Recent7Range | null;
@@ -400,6 +406,10 @@ export interface BiGoodsRow {
   external_spend: string;
   total_spend: string;
   net_roi: string | null;
+  promo_service_fee?: string;
+  promo_sample_cost?: string;
+  promo_return_shipping?: string;
+  promo_missing_cost_count?: number;
 }
 
 /** 柱 / 饼的一项：`goods_id` 为 null = 不可下钻（饼图的「其他」）。 */
@@ -410,6 +420,8 @@ export interface BiChartDatum {
 }
 
 export interface BiGoodsBlock {
+  unassigned_ad_count?: number;
+  unassigned_ad_spend?: string;
   items: BiGoodsRow[];
   /** 净投产 Top10（空 ROI 不进）。 */
   roi_top: BiChartDatum[];

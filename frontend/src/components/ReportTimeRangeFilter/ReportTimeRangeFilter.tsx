@@ -1,4 +1,4 @@
-import { DatePicker, Select, Space } from "antd";
+import { DatePicker, Select, Space, Typography } from "antd";
 import type { Dayjs } from "dayjs";
 import type { TimePreset } from "@/features/report/types";
 
@@ -47,6 +47,7 @@ export function ReportTimeRangeFilter({ preset, onPresetChange, range, onRangeCh
           allowClear
         />
       ) : null}
+      {isCustom && !range && <Typography.Text type="warning" role="status">请选择起止日期后查询</Typography.Text>}
     </Space>
   );
 }
