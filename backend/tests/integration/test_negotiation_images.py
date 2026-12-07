@@ -145,25 +145,29 @@ async def test_image_queries_do_not_reveal_other_tenant(
     factory,
 ):
     own = await product_factory.style()
-    other = await product_factory.style(tenant=tenant_b)
     own.external_image_url = EXT
-    other.external_image_url = "https://img.example.invalid/other-tenant.jpg"
     own_pr = await factory.user(tenant_a)
-    other_pr = await factory.user(tenant_b)
     own_row = await negotiation_factory.negotiation(
         style=own,
         blogger=await blogger_factory.blogger(),
         pr=own_pr,
         items=[(own, None)],
     )
-    other_row = await negotiation_factory.negotiation(
-        style=other,
-        blogger=await blogger_factory.blogger(tenant=tenant_b),
-        pr=other_pr,
-        tenant=tenant_b,
-        items=[(other, None)],
-    )
-    await session.flush()
+    token = tenant_id_ctx.set(tenant_b.id)
+    try:
+        other = await product_factory.style(tenant=tenant_b)
+        other.external_image_url = "https://img.example.invalid/other-tenant.jpg"
+        other_pr = await factory.user(tenant_b)
+        other_row = await negotiation_factory.negotiation(
+            style=other,
+            blogger=await blogger_factory.blogger(tenant=tenant_b),
+            pr=other_pr,
+            tenant=tenant_b,
+            items=[(other, None)],
+        )
+        await session.flush()
+    finally:
+        tenant_id_ctx.reset(token)
     await _as_app(session, tenant_a.id)
     items = await NegotiationRepository(session).list_items([own_row.id, other_row.id])
     assert set(items) == {own_row.id}
