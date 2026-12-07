@@ -38,6 +38,7 @@ from app.modules.flow.line_events import (
 from app.modules.flow.matrix import FlowActor, Level, View, cell_level, ui_for
 from app.modules.metric_config.service import PlatformMetricSettingService
 from app.modules.metric_config.settings import PlatformMetricSettings
+from app.modules.product.images import resolve_style_image
 from app.modules.product.models import Sku
 from app.modules.product.repository import SkuRepository, StyleRepository
 from app.modules.promotion.display_name import (
@@ -669,20 +670,10 @@ class PromotionServiceBase:
     def _item_responses(
         self, views: builtins.list[PromotionItemView]
     ) -> builtins.list[PromotionItemResponse]:
-        """明细行 → 响应。品名 = 款式简称（去首尾空格后为空回落款式名）；主图签名失败回 null。"""
+        """明细行 → 响应。品名 = 款式简称（去首尾空格后为空回落款式名）；主图规则与商品资料一致。"""
         responses: builtins.list[PromotionItemResponse] = []
         for view in views:
-            image_url: str | None = None
-            if view.style_main_image_key:
-                try:
-                    image_url = self._attachment_service.get_signed_url(
-                        "private", view.style_main_image_key, expires_in=3600
-                    )
-                except Exception:
-                    log.warning(
-                        "promotion_item_style_image_url_failed",
-                        extra={"style_id": str(view.style_id)},
-                    )
+            image = resolve_style_image(view.style_main_image_key, view.style_external_image_url)
             responses.append(
                 PromotionItemResponse(
                     style_id=view.style_id,
@@ -692,7 +683,7 @@ class PromotionServiceBase:
                     sku_id=view.sku_id,
                     color=view.color,
                     size=view.size,
-                    style_main_image_url=image_url,
+                    style_main_image_url=image.url if image else None,
                 )
             )
         return responses
@@ -725,31 +716,21 @@ class PromotionServiceBase:
         self,
         promotion: Promotion,
         members: builtins.list[UUID],
-        style_names: Mapping[UUID, tuple[str, str | None, str | None]],
+        style_names: Mapping[UUID, tuple[str, str | None, str | None, str | None]],
     ) -> builtins.list[GoodsMemberResponse]:
         """成员款式 → 响应（品名、主图规则同 ``_item_responses``；查不到款式回落建单快照的简称）。"""
         responses: builtins.list[GoodsMemberResponse] = []
         for style_id in members:
-            name, short_name, image_key = style_names.get(
-                style_id, (promotion.style_short_name_snapshot, None, None)
+            name, short_name, image_key, external_url = style_names.get(
+                style_id, (promotion.style_short_name_snapshot, None, None, None)
             )
-            image_url: str | None = None
-            if image_key:
-                try:
-                    image_url = self._attachment_service.get_signed_url(
-                        "private", image_key, expires_in=3600
-                    )
-                except Exception:
-                    log.warning(
-                        "promotion_goods_member_image_url_failed",
-                        extra={"style_id": str(style_id)},
-                    )
+            image = resolve_style_image(image_key, external_url)
             responses.append(
                 GoodsMemberResponse(
                     style_id=style_id,
                     display_short_name=normalize_goods_short_name(short_name) or name,
                     goods_title=name,
-                    style_main_image_url=image_url,
+                    style_main_image_url=image.url if image else None,
                 )
             )
         return responses
@@ -885,7 +866,7 @@ class PromotionServiceBase:
         negotiators: Mapping[UUID, UUID] | None = None,
         members_by_goods: Mapping[UUID, builtins.list[UUID]] | None = None,
         user_names: Mapping[UUID, str] | None = None,
-        style_names: Mapping[UUID, tuple[str, str | None, str | None]] | None = None,
+        style_names: Mapping[UUID, tuple[str, str | None, str | None, str | None]] | None = None,
         metric_settings: PlatformMetricSettings | None = None,
         freights: Mapping[UUID, ReturnFreightPayment] | None = None,
         blogger_details: Mapping[UUID, tuple[str, str, str]] | None = None,

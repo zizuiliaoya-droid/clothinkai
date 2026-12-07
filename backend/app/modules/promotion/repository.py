@@ -1367,6 +1367,7 @@ class PromotionItemView:
     style_code: str
     sku_code: str
     """编码只进仓库导出（对账用），页面不显示。"""
+    style_external_image_url: str | None
 
 
 class PromotionItemRepository:
@@ -1419,6 +1420,7 @@ class PromotionItemRepository:
                 Style.main_image_key,
                 Style.style_code,
                 Sku.sku_code,
+                Style.external_image_url,
             )
             .join(Sku, Sku.id == PromotionItem.sku_id)
             .join(Style, Style.id == PromotionItem.style_id)
@@ -1494,16 +1496,21 @@ class PromotionItemRepository:
 
     async def style_names(
         self, style_ids: Sequence[UUID]
-    ) -> dict[UUID, tuple[str, str | None, str | None]]:
-        """款式 → ``(style_name, short_name, main_image_key)``，给 ``goods_members`` 出名字与主图；
+    ) -> dict[UUID, tuple[str, str | None, str | None, str | None]]:
+        """款式 → ``(style_name, short_name, main_image_key, external_image_url)``，给 ``goods_members`` 出名字与主图；
         一次查（列表整页共用）。"""
         if not style_ids:
             return {}
-        stmt = select(Style.id, Style.style_name, Style.short_name, Style.main_image_key).where(
-            Style.id.in_(list(style_ids))
-        )
+        stmt = select(
+            Style.id,
+            Style.style_name,
+            Style.short_name,
+            Style.main_image_key,
+            Style.external_image_url,
+        ).where(Style.id.in_(list(style_ids)))
         return {
-            row[0]: (row[1], row[2], row[3]) for row in (await self._session.execute(stmt)).all()
+            row[0]: (row[1], row[2], row[3], row[4])
+            for row in (await self._session.execute(stmt)).all()
         }
 
     async def set_style_sku(

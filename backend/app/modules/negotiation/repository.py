@@ -92,6 +92,7 @@ class NegotiationItemView:
     style_short_name: str | None
     style_main_image_key: str | None
     style_code: str
+    style_external_image_url: str | None
 
 
 # 博主 hover 卡「历史合作」的投影（取自推广单）。display_short_name = 商品简称，没填回落
@@ -268,6 +269,7 @@ class NegotiationRepository:
                 ),
                 Style.main_image_key,
                 Style.style_code,
+                Style.external_image_url,
             )
             .join(Style, Style.id == NegotiationItem.style_id)
             .outerjoin(Sku, Sku.id == NegotiationItem.sku_id)
