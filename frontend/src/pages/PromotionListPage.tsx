@@ -88,6 +88,7 @@ import {
 import { ShipWithdrawModal } from "@/features/promotion/components/ShipWithdrawModal";
 import { useFlowFeedback } from "@/features/promotion/components/useFlowFeedback";
 import { ImportUploadButton } from "@/components/ImportUploadButton";
+import { HistoryImportButton } from "@/features/promotion/components/HistoryImportButton";
 import { GoodsImages } from "@/components/GoodsImages/GoodsImages";
 import { DisplayNameCell } from "@/components/DisplayNameCell/DisplayNameCell";
 import { EngagementTags } from "@/features/flow/EngagementTags";
@@ -714,6 +715,7 @@ export function PromotionListPage() {
     {canBatchPush && <BatchShipPushButton ids={selectedShipIds} onDone={() => setShipSelection([])} />}
     {!readOnly && <PromotionColumnSettings key={columnSettings.userId} {...columnSettings}
       options={allowedColumns.map((column) => ({ key: column.key, label: typeof column.title === "string" ? column.title : column.key }))} />}
+    {!readOnly && data?.ui?.actions?.history_import?.state === "enabled" && <HistoryImportButton />}
     {canImport && <ImportUploadButton source="manual_promotion" label="导入站外推广"
       invalidateKeys={[["promotions"]]} templateColumns={PROMOTION_IMPORT_COLUMNS} />}
     {canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}>新建推广</Button>}
