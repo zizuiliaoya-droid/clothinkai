@@ -51,21 +51,21 @@ _XLSX_MEDIA = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
 )
 async def ship_batch_push(
     payload: ShipmentBatchRequest, user: CurrentActiveUser, service: PromotionServiceDep
-):
+) -> ShipmentBatchResponse:
     return await JstWarehouseService(service).push_batch(payload, user)
 
 
 @router.get(
     "/warehouse/jst/settings", response_model=JstSettings | None, dependencies=[_SHIP_EXPORT]
 )
-async def jst_settings(user: CurrentActiveUser, service: PromotionServiceDep):
+async def jst_settings(user: CurrentActiveUser, service: PromotionServiceDep) -> JstSettings | None:
     return await JstWarehouseService(service).settings(user)
 
 
 @router.post("/warehouse/jst/export", response_class=Response, dependencies=[_SHIP_EXPORT])
 async def export_jst(
     payload: JstExportRequest, user: CurrentActiveUser, service: PromotionServiceDep
-):
+) -> Response:
     content = await JstWarehouseService(service).export(payload, user)
     return Response(
         content,
@@ -83,7 +83,7 @@ async def import_jst(
     file: Annotated[UploadFile, File()],
     courier: Annotated[ShipCourier | None, Form()] = None,
     confirm_shipped: Annotated[bool, Form()] = False,
-):
+) -> ShipmentBatchResponse:
     try:
         raw = await file.read(MAX_FILE_BYTES + 1)
         rows = parse_jst_result(raw, file.filename or "")
