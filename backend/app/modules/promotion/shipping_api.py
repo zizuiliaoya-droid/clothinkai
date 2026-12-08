@@ -11,11 +11,22 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, File, Form, Query, UploadFile
 from fastapi.responses import Response
 
+from app.core.exceptions import AppException
 from app.modules.auth.deps import CurrentActiveUser, require_permission
 from app.modules.promotion.deps import PromotionServiceDep
+from app.modules.promotion.enums import ShipCourier
+from app.modules.promotion.jst_files import MAX_FILE_BYTES, parse_jst_result
+from app.modules.promotion.jst_schemas import (
+    JstExportRequest,
+    JstImportOptions,
+    JstSettings,
+    ShipmentBatchRequest,
+    ShipmentBatchResponse,
+)
+from app.modules.promotion.jst_service import JstWarehouseService
 from app.modules.promotion.schemas import (
     PromotionResponse,
     PromotionShipPushRequest,
@@ -33,6 +44,56 @@ _SHIP_FILL = require_permission("promotion_ship", "fill")
 _SHIP_EXPORT = require_permission("promotion_ship", "export")
 
 _XLSX_MEDIA = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+@router.post(
+    "/promotions/ship/batch-push", response_model=ShipmentBatchResponse, dependencies=[_SHIP_PUSH]
+)
+async def ship_batch_push(
+    payload: ShipmentBatchRequest, user: CurrentActiveUser, service: PromotionServiceDep
+) -> ShipmentBatchResponse:
+    return await JstWarehouseService(service).push_batch(payload, user)
+
+
+@router.get(
+    "/warehouse/jst/settings", response_model=JstSettings | None, dependencies=[_SHIP_EXPORT]
+)
+async def jst_settings(user: CurrentActiveUser, service: PromotionServiceDep) -> JstSettings | None:
+    return await JstWarehouseService(service).settings(user)
+
+
+@router.post("/warehouse/jst/export", response_class=Response, dependencies=[_SHIP_EXPORT])
+async def export_jst(
+    payload: JstExportRequest, user: CurrentActiveUser, service: PromotionServiceDep
+) -> Response:
+    content = await JstWarehouseService(service).export(payload, user)
+    return Response(
+        content,
+        media_type="application/vnd.ms-excel",
+        headers={"Content-Disposition": 'attachment; filename="jst-orders.xls"'},
+    )
+
+
+@router.post(
+    "/warehouse/jst/import", response_model=ShipmentBatchResponse, dependencies=[_SHIP_FILL]
+)
+async def import_jst(
+    user: CurrentActiveUser,
+    service: PromotionServiceDep,
+    file: Annotated[UploadFile, File()],
+    courier: Annotated[ShipCourier | None, Form()] = None,
+    confirm_shipped: Annotated[bool, Form()] = False,
+) -> ShipmentBatchResponse:
+    try:
+        raw = await file.read(MAX_FILE_BYTES + 1)
+        rows = parse_jst_result(raw, file.filename or "")
+    except ValueError as exc:
+        raise AppException(str(exc), code="JST_FILE_INVALID", status_code=422) from exc
+    finally:
+        await file.close()
+    return await JstWarehouseService(service).import_results(
+        rows, JstImportOptions(courier=courier, confirm_shipped=confirm_shipped), user
+    )
 
 
 @router.post(

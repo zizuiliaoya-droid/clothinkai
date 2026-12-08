@@ -41,6 +41,7 @@ from app.modules.flow.matrix import FlowActor, Level, cell_level, ensure_patch_a
 from app.modules.importer.access import SCOPE_PROMOTION_CREATE
 from app.modules.importer.access import can_write as can_import_write
 from app.modules.metric_config.service import PlatformMetricSettingService
+from app.modules.product.components import SelectedItemRow, component_of
 from app.modules.product.models import Sku
 from app.modules.product.sales_links import resolve_sales_link
 from app.modules.promotion.domain import (
@@ -205,13 +206,13 @@ class PromotionService(
         )
 
         # 商品明细（传了才校验）：款式集合按上面定下的归属商品算；promotion.sku_id 取主款式那一行
-        item_rows: list[tuple[UUID, UUID]] | None = None
+        item_rows: list[SelectedItemRow] | None = None
         sku_id = payload.sku_id
         if payload.items is not None:
             item_rows = await self._validate_goods_items(
                 goods_main_id=goods_main_id, style_id=payload.style_id, items=payload.items
             )
-            main_sku_id = next(s for st, s in item_rows if st == payload.style_id)
+            main_sku_id = next(r[1] for r in item_rows if r[0] == payload.style_id)
             if sku_id is not None and sku_id != main_sku_id:
                 raise InvalidSkuReferenceError(
                     f"SKU {sku_id} 与明细里主款式选的 SKU 不一致",
@@ -658,6 +659,9 @@ class PromotionService(
 
         # sku_id 是主款式那一行的颜色尺码（5.4）：同步明细，有就改、没有就插
         if "sku_id" in changes:
+            components = await self._items_repo.components_of(promotion.goods_main_id)
+            if any(c.component_key for c in components):
+                raise ValidationError("套装请使用补充款式/颜色尺码逐件选择")
             await self._items_repo.set_style_sku(
                 tenant_id=promotion.tenant_id,
                 promotion_id=promotion.id,
@@ -803,14 +807,14 @@ class PromotionService(
             required_members=required_members,
             allow_extra=allow_extra,
         )
-        added_rows = [(style, sku) for style, sku in rows if style not in required_members]
+        added_rows = [r for r in rows if r[0] not in required_members]
         amount_before = self._amount_snapshot(promotion)
         before = [[str(v.style_id), str(v.sku_id)] for v in current_items]
         items_before = await self._items_display(promotion.id)
         await self._items_repo.replace(
             tenant_id=promotion.tenant_id, promotion_id=promotion.id, rows=rows
         )
-        main_sku_id = next((sku for style, sku in rows if style == promotion.style_id), None)
+        main_sku_id = next((r[1] for r in rows if r[0] == promotion.style_id), None)
         if main_sku_id is not None:
             promotion.sku_id = main_sku_id
         if added_rows:
@@ -844,7 +848,7 @@ class PromotionService(
             resource="promotion",
             resource_id=promotion.id,
             before={"items": before},
-            after={"items": [[str(style), str(sku)] for style, sku in rows]},
+            after={"items": [[str(r[0]), str(r[1]), component_of(r)] for r in rows]},
             user_id=user.id,
         )
         await self._session.commit()

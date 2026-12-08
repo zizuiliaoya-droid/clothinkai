@@ -80,6 +80,8 @@ class TestNegotiationRoutes:
                 "members": [
                     {
                         "style_id": str(style.id),
+                        "component_key": "",
+                        "allowed_sku_ids": [],
                         "display_short_name": "短裙",
                         "goods_title": "短裙全称",
                         "style_main_image_url": None,

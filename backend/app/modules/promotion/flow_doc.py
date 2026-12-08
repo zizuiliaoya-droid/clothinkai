@@ -6,6 +6,7 @@ import 本模块会顺带 import ``promotion.flow_matrix``，把两张矩阵登�
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -142,9 +143,9 @@ class WarehouseDoc(FlowDocBase):
 
 
 def goods_items_complete(item_style_ids: Iterable[UUID], members: Iterable[UUID]) -> bool:
-    """明细的款式集合与成员集合相等（没有明细 = 不齐）。"""
+    """明细的款式及件数与成员相等（没有明细 = 不齐）。"""
     given = list(item_style_ids)
-    return bool(given) and set(given) == set(members)
+    return bool(given) and Counter(given) == Counter(members)
 
 
 def build_promotion_doc(

@@ -227,7 +227,8 @@ def test_payment_qr_attachment_readable(
 
 
 @pytest.mark.parametrize("selection_pending", [False, True])
-def test_pr3_payload_shapes_are_registered(selection_pending: bool) -> None:
+@pytest.mark.parametrize("component_key", ["", "上衣"])
+def test_pr3_payload_shapes_are_registered(selection_pending: bool, component_key: str) -> None:
     """PR-3 已经在写的 payload（提交快照与 diff、收件 diff、定稿、复制、转交、建单）键都已登记。"""
     negotiation = SimpleNamespace(
         blogger_id=uuid4(),
@@ -240,8 +241,13 @@ def test_pr3_payload_shapes_are_registered(selection_pending: bool) -> None:
         quote_amount=Decimal("100"),
         account_snapshot=None,
     )
-    view = SimpleNamespace(style_id=uuid4(), sku_id=uuid4())
+    view = SimpleNamespace(style_id=uuid4(), sku_id=uuid4(), component_key=component_key)
     snapshot = _submit_snapshot(negotiation, [view])  # type: ignore[arg-type]
+    # 旧单保持双元素快照；有部件的套装保留第三项，字段权限过滤后仍完整。
+    expected_item = [str(view.style_id), str(view.sku_id)]
+    if component_key:
+        expected_item.append(component_key)
+    assert snapshot["goods_items"] == [expected_item]
     assert snapshot["selection_pending"] is selection_pending
     assert snapshot["account_snapshot"] is None
     assert_payload_registered(snapshot)

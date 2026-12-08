@@ -165,11 +165,14 @@ class TestMigration060PromotionItem:
             "updated_at",
             "promotion_id",
             "style_id",
+            "component_key",  # 084：同款号套装按部件区分，旧明细默认为空。
             "sku_id",
             "sort_order",
         }
-        for name in ("promotion_id", "style_id", "sku_id", "sort_order"):
+        for name in ("promotion_id", "style_id", "component_key", "sku_id", "sort_order"):
             assert got[name].is_nullable == "NO", name
+        assert got["component_key"].data_type == "character varying"
+        assert got["component_key"].column_default == "''::character varying"
         assert got["sort_order"].data_type == "smallint"
         assert got["sort_order"].column_default == "0"
 
@@ -186,7 +189,7 @@ class TestMigration060PromotionItem:
         indexes = await _indexes(session, "promotion_item")
         uq = indexes["uq_promotion_item_style"]
         assert uq.startswith("CREATE UNIQUE INDEX")
-        assert "(tenant_id, promotion_id, style_id)" in uq
+        assert "(tenant_id, promotion_id, style_id, component_key)" in uq
         assert "(tenant_id, sku_id)" in indexes["idx_promotion_item_sku"]
         assert not indexes["idx_promotion_item_sku"].startswith("CREATE UNIQUE")
 
@@ -281,7 +284,12 @@ class TestPromotionOrmMatchesMigration060:
             "tenant_id",
             "promotion_id",
             "style_id",
+            "component_key",
         ]
+        component = table.columns["component_key"]
+        assert component.nullable is False
+        assert component.type.length == 64  # type: ignore[attr-defined]
+        assert str(component.server_default.arg) == ""  # type: ignore[union-attr]
         assert [c.name for c in idx["idx_promotion_item_sku"].columns] == ["tenant_id", "sku_id"]
         for name in ("promotion_id", "style_id", "sku_id"):
             fk = next(iter(table.columns[name].foreign_keys))

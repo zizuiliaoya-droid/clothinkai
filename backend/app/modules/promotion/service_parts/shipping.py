@@ -192,7 +192,7 @@ class PromotionShippingMixin(PromotionServiceBase):
                 await self._items_repo.replace(
                     tenant_id=updated.tenant_id, promotion_id=updated.id, rows=rows
                 )
-                main_sku_id = next((s for st, s in rows if st == updated.style_id), None)
+                main_sku_id = next((row[1] for row in rows if row[0] == updated.style_id), None)
                 if main_sku_id is not None:
                     updated.sku_id = main_sku_id
             for field in receiver_set:
@@ -327,7 +327,10 @@ class PromotionShippingMixin(PromotionServiceBase):
             goods_title=record.goods_title,
             items=[
                 WarehouseShipmentItem(
-                    display_short_name=_item_short_name(i), color=i.color, size=i.size
+                    display_short_name=_item_short_name(i)
+                    + (f" · {i.component_key}" if getattr(i, "component_key", "") else ""),
+                    color=i.color,
+                    size=i.size,
                 )
                 for i in items
             ],

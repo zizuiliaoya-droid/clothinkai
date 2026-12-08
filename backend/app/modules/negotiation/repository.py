@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.auth.models import User
 from app.modules.negotiation.models import Negotiation, NegotiationItem
+from app.modules.product.components import ItemRow, component_of
 from app.modules.product.goods_models import GoodsMain, GoodsStyleItem
 from app.modules.product.models import Sku, Style
 from app.modules.promotion.display_name import PROMOTION_DISPLAY_SHORT_NAME_SQL
@@ -93,6 +94,7 @@ class NegotiationItemView:
     style_main_image_key: str | None
     style_code: str
     style_external_image_url: str | None
+    component_key: str = ""
 
 
 # 博主 hover 卡「历史合作」的投影（取自推广单）。display_short_name = 商品简称，没填回落
@@ -270,6 +272,7 @@ class NegotiationRepository:
                 Style.main_image_key,
                 Style.style_code,
                 Style.external_image_url,
+                NegotiationItem.component_key,
             )
             .join(Style, Style.id == NegotiationItem.style_id)
             .outerjoin(Sku, Sku.id == NegotiationItem.sku_id)
@@ -548,17 +551,19 @@ class NegotiationRepository:
         *,
         tenant_id: UUID,
         negotiation_id: UUID,
-        rows: Sequence[tuple[UUID, UUID | None]],
+        rows: Sequence[ItemRow],
     ) -> None:
         """明细整组替换：删旧行，按 ``rows`` 顺序插（``sort_order`` 从 0，``sku_id`` 可空）。不提交。"""
         await self._session.execute(
             delete(NegotiationItem).where(NegotiationItem.negotiation_id == negotiation_id)
         )
-        for order, (style_id, sku_id) in enumerate(rows):
+        for order, row in enumerate(rows):
+            style_id, sku_id = row[:2]
             self._session.add(
                 NegotiationItem(
                     tenant_id=tenant_id,
                     negotiation_id=negotiation_id,
+                    component_key=component_of(row),
                     style_id=style_id,
                     sku_id=sku_id,
                     sort_order=order,

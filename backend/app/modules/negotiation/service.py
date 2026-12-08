@@ -98,6 +98,8 @@ from app.modules.negotiation.schemas import (
     OthersInProgressItem,
     ReceiverSuggestion,
 )
+from app.modules.product.component_selection import validate_components
+from app.modules.product.components import ItemRow, component_of, selection_row
 from app.modules.product.images import resolve_style_image
 from app.modules.product.sales_links import resolve_sales_link
 from app.modules.promotion.display_name import normalize_goods_short_name
@@ -209,6 +211,7 @@ def _item_responses(
             NegotiationItemResponse(
                 id=view.id,
                 style_id=view.style_id,
+                component_key=view.component_key,
                 style_code=view.style_code,
                 display_short_name=normalize_goods_short_name(view.style_short_name)
                 or view.style_name,
@@ -236,7 +239,9 @@ def _submit_snapshot(
         "style_id": str(negotiation.style_id) if negotiation.style_id else None,
         "goods_main_id": str(negotiation.goods_main_id) if negotiation.goods_main_id else None,
         "goods_items": [
-            [str(v.style_id), str(v.sku_id) if v.sku_id is not None else None] for v in views
+            [str(v.style_id), str(v.sku_id) if v.sku_id is not None else None]
+            + ([v.component_key] if v.component_key else [])
+            for v in views
         ],
         "cooperation_mode": negotiation.cooperation_mode,
         "platform": negotiation.platform,
@@ -288,7 +293,10 @@ def _finalize_items(
     """确认生成的门槛已校验全部成员 SKU；按原成员明细复制到推广。"""
     if not _items_complete(views, members):
         return None
-    return [GoodsItemIn(style_id=v.style_id, sku_id=v.sku_id) for v in views]
+    return [
+        GoodsItemIn(style_id=v.style_id, sku_id=v.sku_id, component_key=v.component_key)
+        for v in views
+    ]
 
 
 class NegotiationService:
@@ -478,7 +486,7 @@ class NegotiationService:
         goods_main_id: UUID | None,
         style_id: UUID | None,
         items: builtins.list[GoodsItemIn] | None,
-    ) -> builtins.list[tuple[UUID, UUID | None]]:
+    ) -> builtins.list[ItemRow]:
         """明细应有的行（7.2）：不传 = 按商品成员建空行；传了款式集合要与成员完全相同，``sku_id`` 可空。
 
         顺序：同一款式两次 → 款式集合 ≠ 成员（多出 / 缺少都列出）→ 422 ``VALIDATION_ERROR``；
@@ -489,6 +497,14 @@ class NegotiationService:
                 raise InvalidNegotiationGoodsError("未选款时不能关联商品或颜色尺码")
             return []
         members = await self._items_repo.members_of(goods_main_id=goods_main_id, style_id=style_id)
+        components = await self._items_repo.components_of(goods_main_id)
+        if any(c.component_key for c in components):
+            if items is None:
+                return [selection_row(c.style_id, None, c.component_key) for c in components]
+            skus = await self._items_repo.skus_by_ids([i.sku_id for i in items if i.sku_id])
+            return validate_components(components, items, skus, require_sku=False)
+        if any(i.component_key for i in items or []):
+            raise ValidationError("该商品没有配置套装部件")
         if items is None:
             return [(member, None) for member in members]
         given = [item.style_id for item in items]
@@ -545,17 +561,23 @@ class NegotiationService:
             )
         members = await self._items_repo.members_of(goods_main_id=goods_id, style_id=style_id)
         names = await self._items_repo.style_names(members)
+        components = await self._items_repo.components_of(goods_id)
+        member_entries = [(c.style_id, c.component_key, c.allowed_sku_ids) for c in components] or [
+            (m, "", []) for m in members
+        ]
         return NegotiationGoodsMembers(
             goods_main_id=goods_id,
             members=[
                 GoodsMemberResponse(
                     style_id=member,
+                    component_key=component_key,
+                    allowed_sku_ids=[UUID(v) for v in allowed_sku_ids],
                     display_short_name=normalize_goods_short_name(names[member][1])
                     or names[member][0],
                     goods_title=names[member][0],
                     style_main_image_url=_style_image_url(names[member][2], names[member][3]),
                 )
-                for member in members
+                for member, component_key, allowed_sku_ids in member_entries
             ],
         )
 
@@ -775,7 +797,7 @@ class NegotiationService:
                 preserve_existing=not goods_changed
                 and payload.sales_platform_product_id == negotiation.sales_platform_product_id,
             )
-        rows: builtins.list[tuple[UUID, UUID | None]] | None = None
+        rows: builtins.list[ItemRow] | None = None
         if payload.items is not None or goods_changed:
             rows = await self._item_rows(
                 goods_main_id=goods_main_id, style_id=style_id, items=payload.items
@@ -1282,7 +1304,10 @@ class NegotiationService:
             goods_main_id=goods_main_id,
             style_id=payload.style_id,
             items=(
-                [GoodsItemIn(style_id=v.style_id, sku_id=v.sku_id) for v in views]
+                [
+                    GoodsItemIn(style_id=v.style_id, sku_id=v.sku_id, component_key=v.component_key)
+                    for v in views
+                ]
                 if already_selected and payload.items is None
                 else payload.items
             ),
@@ -1327,8 +1352,12 @@ class NegotiationService:
                 "style_id": str(payload.style_id),
                 "goods_main_id": str(goods_main_id) if goods_main_id else None,
                 "items": [
-                    {"style_id": str(style_id), "sku_id": str(sku_id) if sku_id else None}
-                    for style_id, sku_id in rows
+                    {
+                        "style_id": str(r[0]),
+                        "sku_id": str(r[1]) if r[1] else None,
+                        "component_key": component_of(r),
+                    }
+                    for r in rows
                 ],
             },
             user_id=user.id,
@@ -1632,7 +1661,7 @@ class NegotiationService:
         await self._repo.replace_items(
             tenant_id=tenant_id,
             negotiation_id=new_id,
-            rows=[(v.style_id, v.sku_id) for v in views],
+            rows=[selection_row(v.style_id, v.sku_id, v.component_key) for v in views],
         )
         await self._events.append(
             tenant_id=tenant_id,

@@ -22,7 +22,7 @@ export interface ItemSpec {
  * 推广列表与仓库页共用（仓库行的明细只有品名与颜色尺码）。
  */
 export function itemSpecLines(row: {
-  items?: readonly Pick<PromotionItem, "display_short_name" | "color" | "size">[] | null;
+  items?: readonly Pick<PromotionItem, "display_short_name" | "color" | "size" | "component_key">[] | null;
   legacy_color_spec?: string | null;
 }): ItemSpec | null {
   const items = row.items ?? [];
@@ -31,7 +31,7 @@ export function itemSpecLines(row: {
   }
   if (items.length > 1) {
     return {
-      lines: items.map((i) => `${i.display_short_name} · ${colorSizeLabel(i.color, i.size)}`),
+      lines: items.map((i) => `${i.component_key || i.display_short_name} · ${colorSizeLabel(i.color, i.size)}`),
       legacy: false,
     };
   }

@@ -252,3 +252,14 @@ describe("missingFieldsFor", () => {
     ).toBe("缺：别的、颜色尺码");
   });
 });
+
+
+it("同款两个部件的草稿与重建不互相覆盖", () => {
+  const parts = [{...top, style_id: "same", component_key: "上衣"}, {...pants, style_id: "same", component_key: "半裙"}];
+  const items = [{...item("same", "top-M"), component_key: "上衣"}, {...item("same", "skirt-L"), component_key: "半裙"}];
+  const values = negotiationFormInitial({...row, items});
+  expect(values.items).toEqual({"same::上衣": "top-M", "same::半裙": "skirt-L"});
+  expect(negotiationItemsIncomplete(parts, values.items)).toBe(false);
+  expect(membersFromItems({items}).map(i => i.component_key)).toEqual(["上衣", "半裙"]);
+  expect(negotiationItemsPayload(parts, values.items)).toEqual([{style_id: "same", sku_id: "top-M", component_key: "上衣"}, {style_id: "same", sku_id: "skirt-L", component_key: "半裙"}]);
+});

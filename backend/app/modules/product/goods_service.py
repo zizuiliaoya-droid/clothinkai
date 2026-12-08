@@ -39,7 +39,7 @@ from app.modules.product.goods_schemas import (
     GoodsStyleItemResponse,
 )
 from app.modules.product.images import resolve_style_image
-from app.modules.product.models import Brand, Style
+from app.modules.product.models import Brand, Sku, Style
 
 CODE_GENERATE_ATTEMPTS = 3
 """系统生成编码时，插入撞唯一索引（并发新建）后重新生成的次数上限。"""
@@ -113,21 +113,50 @@ class GoodsService:
                 "商品至少要含 1 个款式",
                 code="GOODS_NO_ITEM",
             )
-        seen: set[UUID] = set()
+        seen: set[tuple[UUID, str]] = set()
+        sku_groups: dict[UUID, set[UUID]] = {}
         for item in items:
-            if item.style_id in seen:
+            key = (item.style_id, item.component_key)
+            if key in seen:
                 raise ValidationError(
                     "同一商品内款式不可重复",
                     code="GOODS_DUPLICATE_STYLE",
                     details={"style_id": str(item.style_id)},
                 )
-            seen.add(item.style_id)
+            seen.add(key)
             style = await self._session.get(Style, item.style_id)
             if style is None or style.is_deleted:
                 raise ValidationError(
                     "style_id 不存在或已删除",
                     code="INVALID_STYLE_REFERENCE",
                     details={"style_id": str(item.style_id)},
+                )
+            if item.component_key and not item.allowed_sku_ids:
+                raise ValidationError("部件必须指定可选规格", code="GOODS_COMPONENT_SKUS_REQUIRED")
+            if not item.component_key and item.allowed_sku_ids:
+                raise ValidationError("指定规格范围时请填写部件名称")
+            if len(item.allowed_sku_ids) != len(set(item.allowed_sku_ids)):
+                raise ValidationError("部件可选规格不可重复")
+            previous = sku_groups.setdefault(item.style_id, set())
+            if previous.intersection(item.allowed_sku_ids):
+                raise ValidationError("同款不同部件的规格范围不能重叠")
+            previous.update(item.allowed_sku_ids)
+            for sku_id in item.allowed_sku_ids:
+                sku = await self._session.get(Sku, sku_id)
+                if (
+                    sku is None
+                    or sku.is_deleted
+                    or not sku.is_active
+                    or sku.style_id != item.style_id
+                ):
+                    raise ValidationError(
+                        "部件规格不存在、已停用或不属于本款", code="INVALID_SKU_REFERENCE"
+                    )
+        for item in items:
+            same_style = [i for i in items if i.style_id == item.style_id]
+            if len(same_style) > 1 and any(not i.component_key for i in same_style):
+                raise ValidationError(
+                    "同款多件衣服请分别配置部件名称及规格范围", code="GOODS_DUPLICATE_STYLE"
                 )
         return items
 
@@ -148,6 +177,8 @@ class GoodsService:
                     tenant_id=goods.tenant_id,
                     goods_main_id=goods.id,
                     style_id=item.style_id,
+                    component_key=item.component_key,
+                    allowed_sku_ids=[str(i) for i in item.allowed_sku_ids],
                     single_goods_cost=cost,
                     sort_order=item.sort_order or order,
                 )
@@ -164,6 +195,8 @@ class GoodsService:
             GoodsStyleItemResponse(
                 id=r["id"],
                 style_id=r["style_id"],
+                component_key=r["component_key"],
+                allowed_sku_ids=r["allowed_sku_ids"],
                 style_code=r["style_code"],
                 style_name=r["style_name"],
                 style_short_name=r["style_short_name"],
@@ -319,7 +352,13 @@ class GoodsService:
         if payload.items is not None:
             items = await self._validate_items(payload.items)
             existing = await self._repo.list_items(goods.id)
-            if {item.style_id for item in existing} != {item.style_id for item in items}:
+            if {
+                (item.style_id, item.component_key, frozenset(str(v) for v in item.allowed_sku_ids))
+                for item in existing
+            } != {
+                (item.style_id, item.component_key, frozenset(str(v) for v in item.allowed_sku_ids))
+                for item in items
+            }:
                 refs = await self._repo.reference_counts(goods.id)
                 if any(refs.values()):
                     raise ValidationError(
@@ -472,6 +511,8 @@ class GoodsService:
                         GoodsStyleItemResponse(
                             id=i["id"],
                             style_id=i["style_id"],
+                            component_key=i["component_key"],
+                            allowed_sku_ids=i["allowed_sku_ids"],
                             style_code=i["style_code"],
                             style_name=i["style_name"],
                             style_short_name=i["style_short_name"],

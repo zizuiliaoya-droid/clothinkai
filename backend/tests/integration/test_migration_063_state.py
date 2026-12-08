@@ -253,11 +253,14 @@ class TestMigration063NegotiationItem:
             "updated_at",
             "negotiation_id",
             "style_id",
+            "component_key",  # 084：同款号套装按部件区分，旧明细默认为空。
             "sku_id",
             "sort_order",
         }
-        for name in ("negotiation_id", "style_id", "sort_order"):
+        for name in ("negotiation_id", "style_id", "component_key", "sort_order"):
             assert got[name].is_nullable == "NO", name
+        assert got["component_key"].data_type == "character varying"
+        assert got["component_key"].column_default == "''::character varying"
         # 草稿可以先不选颜色尺码
         assert got["sku_id"].is_nullable == "YES"
         assert got["sort_order"].data_type == "smallint"
@@ -276,7 +279,7 @@ class TestMigration063NegotiationItem:
         indexes = await _indexes(session, "negotiation_item")
         uq = indexes["uq_negotiation_item_style"]
         assert uq.startswith("CREATE UNIQUE INDEX")
-        assert "(tenant_id, negotiation_id, style_id)" in uq
+        assert "(tenant_id, negotiation_id, style_id, component_key)" in uq
         sku = indexes["idx_negotiation_item_sku"]
         assert not sku.startswith("CREATE UNIQUE")
         assert "(tenant_id, sku_id)" in sku
@@ -367,7 +370,12 @@ class TestOrmMatchesMigration063:
             "tenant_id",
             "negotiation_id",
             "style_id",
+            "component_key",
         ]
+        component = table.columns["component_key"]
+        assert component.nullable is False
+        assert component.type.length == 64  # type: ignore[attr-defined]
+        assert str(component.server_default.arg) == ""  # type: ignore[union-attr]
         sku = idx["idx_negotiation_item_sku"]
         assert [c.name for c in sku.columns] == ["tenant_id", "sku_id"]
         assert str(sku.dialect_options["postgresql"]["where"]) == "sku_id IS NOT NULL"

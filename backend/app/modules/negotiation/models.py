@@ -249,6 +249,8 @@ class NegotiationItem(TenantScopedModel):
         ForeignKey("negotiation.id", ondelete="RESTRICT"),
         nullable=False,
     )
+    component_key: Mapped[str] = mapped_column(String(64), nullable=False, server_default="")
+
     style_id: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True),
         ForeignKey("style.id", ondelete="RESTRICT"),
@@ -267,6 +269,7 @@ class NegotiationItem(TenantScopedModel):
             "tenant_id",
             "negotiation_id",
             "style_id",
+            "component_key",
             unique=True,
         ),
         # SKU 删除前的引用校验用

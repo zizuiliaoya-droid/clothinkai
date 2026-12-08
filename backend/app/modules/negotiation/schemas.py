@@ -179,6 +179,7 @@ class NegotiationItemResponse(BaseModel):
     """谈款商品明细一行（7.2）。颜色尺码实时读 SKU；``sku_id`` 为空 = 还没选。"""
 
     id: UUID
+    component_key: str = Field(default="", max_length=64)
     style_id: UUID
     style_code: str
     """搜索、导出用，界面不显示。"""

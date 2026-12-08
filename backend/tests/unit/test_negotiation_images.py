@@ -28,6 +28,7 @@ def item_view(key=None, external=None):
         id=uuid4(),
         style_id=uuid4(),
         style_code="COAT",
+        component_key="",
         style_name="香芋紫双排扣呢外套",
         style_short_name=None,
         sku_id=uuid4(),

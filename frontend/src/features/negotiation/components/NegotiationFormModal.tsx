@@ -1,3 +1,4 @@
+import { itemIdentity } from "@/features/promotion/components/goodsItemsForm";
 import {RepeatCooperationFields} from "@/features/negotiation/components/RepeatCooperationFields";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Checkbox, DatePicker, Form, Input, InputNumber, Modal, Select, Space, message } from "antd";
@@ -164,10 +165,10 @@ export function NegotiationFormModal({ target, onClose, onPrepare }: Props) {
     const prev = membersRef.current;
     const values = form.getFieldValue("items") as NegotiationFormValues["items"];
     const result = rebuildOnGoodsChange(prev, next, values);
-    if (result.rebuilt || prev.length !== next.length || prev.some((m, i) => m.style_id !== next[i]?.style_id)) {
+    if (result.rebuilt || prev.length !== next.length || prev.some((m, i) => itemIdentity(m) !== (next[i] && itemIdentity(next[i])))) {
       form.setFieldValue(
         "items",
-        Object.fromEntries(next.map((m) => [m.style_id, result.items[m.style_id] ?? undefined]))
+        Object.fromEntries(next.map((m) => [itemIdentity(m), result.items[itemIdentity(m)] ?? undefined]))
       );
       setMembersBoth(next);
     }

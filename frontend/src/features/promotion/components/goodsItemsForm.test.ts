@@ -70,3 +70,17 @@ describe("legacyPreselectStyle", () => {
     expect(legacyPreselectStyle({ items: [], legacy_color_spec: "黑色 M", style_id: "other" }, [top])).toBeNull();
   });
 });
+
+
+it("同款上下装分别保留颜色尺码，交换或缺少一件会被识别", () => {
+  const parts = [{...top, style_id: "same", component_key: "上衣"}, {...pants, style_id: "same", component_key: "半裙"}];
+  const current = [{...item("same", "top-M"), component_key: "上衣"}, {...item("same", "skirt-L"), component_key: "半裙"}];
+  const initial = itemsInitial({items: current}, parts);
+  expect(initial).toEqual({"same::上衣": "top-M", "same::半裙": "skirt-L"});
+  const payload = itemsPayload(parts, initial)!;
+  expect(payload).toEqual([{style_id: "same", sku_id: "top-M", component_key: "上衣"}, {style_id: "same", sku_id: "skirt-L", component_key: "半裙"}]);
+  expect(itemsChanged(current, payload)).toBe(false);
+  expect(itemsPayload(parts, {"same::上衣": "top-M"})).toBeNull();
+  expect(itemsChanged(current, [...payload].reverse().map(i => ({...i, component_key: i.component_key === "上衣" ? "半裙" : "上衣"})))).toBe(true);
+  expect(legacyPreselectStyle({items: [], legacy_color_spec: "粉色 M", style_id: "same"}, parts)).toBeNull();
+});

@@ -33,8 +33,10 @@ it("未认领账号给出原因和认领入口，不能直接关联", async () =
   expect(screen.getByRole("link", {name: "前往博主库认领账号"})).toHaveAttribute("href", "/bloggers");
   expect(screen.getByRole("button", {name: "添加所选账号"})).toBeDisabled();
   expect(api.linkAccount).not.toHaveBeenCalled();
+  // 等首次查询和按钮加载状态结束，再模拟在博主库认领后的刷新结果。
+  const refresh = await screen.findByRole("button", {name: "已认领，刷新状态"});
   api.getBlogger.mockResolvedValue({id: "b", is_active: true, claimed_by_me: true});
-  fireEvent.click(screen.getByRole("button", {name: "已认领，刷新状态"}));
+  fireEvent.click(refresh);
   await waitFor(() => expect(screen.getByRole("button", {name: "添加所选账号"})).toBeEnabled());
   expect(screen.queryByText("请先到博主库认领该账号，再返回添加")).not.toBeInTheDocument();
 });

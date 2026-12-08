@@ -114,6 +114,7 @@ class GoodsItemIn(BaseModel):
     且 sku 属于该行款式、未删除。款式集合 = 归属商品的启用成员，都在 service 校验。
     """
 
+    component_key: str = Field(default="", max_length=64)
     style_id: UUID
     sku_id: UUID | None = None
 
@@ -497,6 +498,7 @@ class PromotionDuplicateWarning(BaseModel):
 class PromotionItemResponse(BaseModel):
     """推广单商品明细一行（流程线 7.3）。颜色尺码实时读 SKU，不做快照。"""
 
+    component_key: str = Field(default="", max_length=64)
     style_id: UUID
     display_short_name: str
     """款式简称，没填（或全空白）回落款式名。"""
@@ -515,6 +517,8 @@ class GoodsMemberResponse(BaseModel):
     推送 / 改颜色尺码弹窗按它给每个成员出一行；不带任何编码（规-1）。
     """
 
+    component_key: str = Field(default="", max_length=64)
+    allowed_sku_ids: list[UUID] = Field(default_factory=list, max_length=200)
     style_id: UUID
     display_short_name: str
     """款式简称，没填（或全空白）回落款式名。"""

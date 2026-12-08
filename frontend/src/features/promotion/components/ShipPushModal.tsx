@@ -8,6 +8,7 @@ import type { Promotion, PromotionShipPushRequest } from "@/features/promotion/t
 import { GoodsItemsFields } from "./GoodsItemsFields";
 import {
   itemFieldName,
+  itemIdentity,
   itemsChanged,
   itemsInitial,
   itemsPayload,
@@ -67,9 +68,9 @@ export function ShipPushModal({ target, onClose }: Props) {
     );
     if (list.some((m) => m.key === "goods_items")) {
       const values = (form.getFieldValue("items") ?? {}) as ItemValues;
-      const empty = members.filter((m) => !values[m.style_id]);
+      const empty = members.filter((m) => !values[itemIdentity(m)]);
       for (const m of empty.length ? empty : members) {
-        fields.push({ name: itemFieldName(m.style_id), errors: ["必填"] });
+        fields.push({ name: itemFieldName(m.style_id, m.component_key), errors: ["必填"] });
       }
     }
     // 字段名是运行时拼的（items.<style_id>），表单的字面量类型对不上，按 setFields 的入参收

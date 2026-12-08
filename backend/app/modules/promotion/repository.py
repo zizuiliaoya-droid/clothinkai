@@ -38,6 +38,7 @@ from app.modules.flow.engagement import (
 from app.modules.flow.matrix import FlowActor
 from app.modules.metric_config.settings import PlatformMetricSettings, hit_condition_sql
 from app.modules.negotiation.models import Negotiation
+from app.modules.product.components import SelectedItemRow, component_of
 from app.modules.product.costs import effective_member_cost_sql
 from app.modules.product.goods_models import GoodsMain, GoodsStyleItem
 from app.modules.product.models import Sku, Style
@@ -640,12 +641,13 @@ class PromotionRepository:
         return bool((await self._session.execute(stmt)).scalar_one())
 
     async def sum_goods_sample_cost(
-        self, goods_main_id: UUID, selected_skus: Sequence[tuple[UUID, UUID]] | None = None
+        self, goods_main_id: UUID, selected_skus: Sequence[SelectedItemRow] | None = None
     ) -> Decimal | None:
         """启用成员各一件；覆盖优先，自动成本取实际规格，无选择则取参考价。"""
         chosen = """SELECT selected.sku_id FROM
-            unnest(CAST(:style_ids AS uuid[]), CAST(:sku_ids AS uuid[]))
-            AS selected(style_id, sku_id) WHERE selected.style_id=gi.style_id"""
+            unnest(CAST(:style_ids AS uuid[]), CAST(:sku_ids AS uuid[]), CAST(:component_keys AS text[]))
+            AS selected(style_id, sku_id, component_key) WHERE selected.style_id=gi.style_id
+            AND selected.component_key=gi.component_key"""
         cost = effective_member_cost_sql(selected_sku=chosen)
         sql = text(f"""
             SELECT CASE WHEN COUNT(*) = COUNT(member_cost) THEN SUM(member_cost) END
@@ -658,8 +660,9 @@ class PromotionRepository:
                 sql,
                 {
                     "goods_main_id": goods_main_id,
-                    "style_ids": [style for style, _ in rows],
-                    "sku_ids": [sku for _, sku in rows],
+                    "style_ids": [row[0] for row in rows],
+                    "sku_ids": [row[1] for row in rows],
+                    "component_keys": [component_of(row) for row in rows],
                 },
             )
         ).scalar_one_or_none()
@@ -1371,6 +1374,7 @@ class PromotionItemView:
     sku_code: str
     """编码只进仓库导出（对账用），页面不显示。"""
     style_external_image_url: str | None
+    component_key: str = ""
 
 
 class PromotionItemRepository:
@@ -1378,10 +1382,11 @@ class PromotionItemRepository:
 
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
+        self._component_cache: dict[UUID, list[GoodsStyleItem]] = {}
 
-    async def sample_cost(self, rows: Sequence[tuple[UUID, UUID]]) -> Decimal | None:
+    async def sample_cost(self, rows: Sequence[SelectedItemRow]) -> Decimal | None:
         """本次新增款式各计一件；按非套装主商品成本，缺失回落SKU成本。"""
-        style_ids = [style_id for style_id, _ in rows]
+        style_ids = [r[0] for r in rows]
         stmt = (
             select(GoodsStyleItem.style_id, GoodsStyleItem.single_goods_cost)
             .join(GoodsMain, GoodsMain.id == GoodsStyleItem.goods_main_id)
@@ -1396,10 +1401,9 @@ class PromotionItemRepository:
         costs: dict[UUID, Decimal | None] = {}
         for style_id, cost in (await self._session.execute(stmt)).all():
             costs.setdefault(style_id, cost)
-        skus = await self.skus_by_ids([sku_id for _, sku_id in rows])
+        skus = await self.skus_by_ids([r[1] for r in rows])
         values = [
-            costs.get(style_id) if costs.get(style_id) is not None else skus[sku_id].cost_price
-            for style_id, sku_id in rows
+            costs.get(r[0]) if costs.get(r[0]) is not None else skus[r[1]].cost_price for r in rows
         ]
         if any(value is None for value in values):
             return None
@@ -1424,6 +1428,7 @@ class PromotionItemRepository:
                 Style.style_code,
                 Sku.sku_code,
                 Style.external_image_url,
+                PromotionItem.component_key,
             )
             .join(Sku, Sku.id == PromotionItem.sku_id)
             .join(Style, Style.id == PromotionItem.style_id)
@@ -1440,23 +1445,51 @@ class PromotionItemRepository:
         *,
         tenant_id: UUID,
         promotion_id: UUID,
-        rows: Sequence[tuple[UUID, UUID]],
+        rows: Sequence[SelectedItemRow],
     ) -> None:
         """整组替换：删掉这张单的旧明细，按 ``rows`` 的顺序插入（``sort_order`` 从 0）。不提交。"""
         await self._session.execute(
             delete(PromotionItem).where(PromotionItem.promotion_id == promotion_id)
         )
-        for order, (style_id, sku_id) in enumerate(rows):
+        for order, row in enumerate(rows):
+            style_id, sku_id = row[:2]
             self._session.add(
                 PromotionItem(
                     tenant_id=tenant_id,
                     promotion_id=promotion_id,
+                    component_key=component_of(row),
                     style_id=style_id,
                     sku_id=sku_id,
                     sort_order=order,
                 )
             )
         await self._session.flush()
+
+    async def components_by_goods(
+        self, goods_ids: Sequence[UUID]
+    ) -> dict[UUID, list[GoodsStyleItem]]:
+        missing = set(goods_ids) - self._component_cache.keys()
+        if missing:
+            for gid in missing:
+                self._component_cache[gid] = []
+            rows = (
+                await self._session.scalars(
+                    select(GoodsStyleItem)
+                    .where(
+                        GoodsStyleItem.goods_main_id.in_(missing),
+                        GoodsStyleItem.is_active.is_(True),
+                    )
+                    .order_by(GoodsStyleItem.sort_order, GoodsStyleItem.id)
+                )
+            ).all()
+            for item in rows:
+                self._component_cache[item.goods_main_id].append(item)
+        return {gid: self._component_cache[gid] for gid in goods_ids}
+
+    async def components_of(self, goods_main_id: UUID | None) -> list[GoodsStyleItem]:
+        if goods_main_id is None:
+            return []
+        return (await self.components_by_goods([goods_main_id]))[goods_main_id]
 
     async def members_of(self, *, goods_main_id: UUID | None, style_id: UUID) -> list[UUID]:
         """明细应有的款式集合：套装 = ``goods_style_item`` 里启用的成员（按 ``sort_order``）；
@@ -1480,6 +1513,8 @@ class PromotionItemRepository:
         """``members_of`` 的整页批量版：只回有启用成员的套装；不在结果里的按 ``[style_id]``。"""
         if not goods_main_ids:
             return {}
+        self._component_cache.clear()
+        await self.components_by_goods(goods_main_ids)
         stmt = (
             select(GoodsStyleItem.goods_main_id, GoodsStyleItem.style_id)
             .join(GoodsMain, GoodsMain.id == GoodsStyleItem.goods_main_id)

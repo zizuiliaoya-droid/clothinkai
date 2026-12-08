@@ -38,6 +38,7 @@ import { GoodsNameCell } from "@/components/GoodsNameCell/GoodsNameCell";
 import { PermissionGate } from "@/components/PermissionGate/PermissionGate";
 import { extractErrorMessage } from "@/services/apiClient";
 import { StyleEditModal } from "./StyleEditModal";
+import { ComponentSkuFields } from "./ComponentSkuFields";
 import { SuitLinkModal } from "./SuitLinkModal";
 
 /** 能绑平台链接的角色，与 App.tsx 里 /platform-links 的 RoleRoute 一致（后端校验 ops.platform_link:write）。 */
@@ -49,7 +50,7 @@ interface FormValues {
   season?: string;
   remark?: string;
   is_active?: boolean;
-  items: { style_id: string; cost_mode?: "auto" | "manual"; single_goods_cost?: number | null }[];
+  items: { component_key?: string; allowed_sku_ids?: string[]; style_id: string; cost_mode?: "auto" | "manual"; single_goods_cost?: number | null }[];
 }
 
 /** 款式弹窗：从成员款式点开编辑，或在成员选择器里就地新建（新建时记下要填回哪一行）。 */
@@ -152,6 +153,8 @@ export function GoodsPanel() {
     mutationFn: async (values: FormValues) => {
       const items: GoodsStyleItemInput[] = (values.items ?? []).map((it, idx) => ({
         style_id: it.style_id,
+        component_key: it.component_key?.trim() || "",
+        allowed_sku_ids: it.component_key?.trim() ? it.allowed_sku_ids ?? [] : [],
         single_goods_cost: it.cost_mode === "manual" ? toCost(it.single_goods_cost) : null,
         sort_order: idx,
       }));
@@ -222,6 +225,8 @@ export function GoodsPanel() {
       is_active: record.is_active,
       items: record.items.map((i) => ({
         style_id: i.style_id,
+        component_key: i.component_key,
+        allowed_sku_ids: i.allowed_sku_ids,
         cost_mode: i.single_goods_cost == null ? "auto" : "manual",
         single_goods_cost:
           i.single_goods_cost === null ? null : Number(i.single_goods_cost),
@@ -236,6 +241,8 @@ export function GoodsPanel() {
     setStyleLabels(previous => ({...previous, ...Object.fromEntries(record.items.map(item => [item.style_id, `${item.style_code ?? ""} ${item.style_short_name || item.style_name || ""}`]))}));
     form.setFieldsValue({goods_title: `${record.short_name || record.goods_title}套装`, season: record.season ?? undefined,
       items: [...record.items.filter(item => item.is_active).map(item => ({style_id: item.style_id,
+        component_key: item.component_key,
+        allowed_sku_ids: item.allowed_sku_ids,
         cost_mode: item.single_goods_cost == null ? "auto" as const : "manual" as const,
         single_goods_cost: item.single_goods_cost == null ? null : Number(item.single_goods_cost)})), {style_id: ""}]});
     setOpen(true);
@@ -298,14 +305,14 @@ export function GoodsPanel() {
         ) : (
           <Space size={0} wrap split={<span aria-hidden="true">+</span>}>
             {row.items.map((i) => (
-              readOnly ? <span key={i.style_id}>{i.style_code ?? "?"}</span> : <Tooltip key={i.style_id} title={i.style_name ? `编辑款式：${i.style_name}` : "编辑款式"}>
+              readOnly ? <span key={i.id}>{i.style_code ?? "?"}{i.component_key ? ` · ${i.component_key}` : ""}</span> : <Tooltip key={i.id} title={i.style_name ? `编辑款式：${i.style_name}` : "编辑款式"}>
                 <Button
                   type="link"
                   size="small"
                   style={{ paddingInline: 4 }}
                   onClick={() => openStyleEdit(i.style_id)}
                 >
-                  {i.style_code ?? "?"}
+                  {i.style_code ?? "?"}{i.component_key ? ` · ${i.component_key}` : ""}
                 </Button>
               </Tooltip>
             ))}
@@ -545,7 +552,7 @@ export function GoodsPanel() {
 
           <Typography.Text strong>成员款式</Typography.Text>
           <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
-            挂1个款式是单品，挂2个以上是套装。已用于合作或链接的商品不能更换成员，请另建套装；原单品保留。成本留空取该款SKU成本价。
+            一行代表一件衣服，两行以上是套装。同款号上下装请添加两行，分别填写部件名称（如上衣、半裙）及可选规格。已用于合作或链接的商品不能更换成员，请另建套装；原单品保留。成本留空取该款SKU成本价。
             搜不到的款式可以在下拉里直接新建。
           </Typography.Paragraph>
           <Form.List
@@ -597,6 +604,7 @@ export function GoodsPanel() {
                         }
                       />
                     </Form.Item>
+                    <ComponentSkuFields form={form} index={field.name} />
                     <Form.Item name={[field.name, "cost_mode"]} initialValue="auto" style={{ width: 170 }}>
                       <Select aria-label="成本来源" options={[
                         { value: "auto", label: "自动引用规格成本" },
@@ -609,7 +617,7 @@ export function GoodsPanel() {
                           rules={[{ required: true, message: "请填写覆盖成本" }]}>
                           <InputNumber placeholder="覆盖成本" min={0} precision={2} addonBefore="¥" />
                         </Form.Item>
-                      ) : <Typography.Text type="secondary">按有效规格最高成本，缺失时提示待补</Typography.Text>}
+                      ) : <Typography.Text type="secondary">按本件可选规格参考成本；选码后取实际规格成本</Typography.Text>}
                     </Form.Item>
                     {fields.length > 1 && (
                       <MinusCircleOutlined
@@ -626,7 +634,7 @@ export function GoodsPanel() {
                     onClick={() => add({ style_id: "" })}
                     block
                   >
-                    加一个款式
+                    加一件衣服
                   </Button>
                   <Form.ErrorList errors={errors} />
                 </Form.Item>
