@@ -58,6 +58,8 @@ class JstWarehouseService:
 
     async def _rollback(self, user: User) -> None:
         await self.session.rollback()
+        # 每单失败会使 ORM 实体过期；后续订单不能沿用前单的成员查询缓存。
+        self.promotion = PromotionService(self.session)
         if inspect(user).persistent:
             await self.session.refresh(user)
 
@@ -308,6 +310,10 @@ class JstWarehouseService:
                     raise fail("未找到本租户、此店铺已导出的订单，请核对线上订单号；不按姓名匹配")
                 promotion = await self.promotion._writable_promotion(mapping.promotion_id, user)
                 code = promotion.internal_code
+                # 导出也锁推广行。等待该锁期间可能已经重建映射，必须以锁后的版本为准。
+                await self.session.refresh(mapping)
+                if mapping.online_order_id != online_id or mapping.shop_name != shop:
+                    raise fail("该导出版本已被重新生成，请使用最新订单的发货结果")
                 actor = await self.promotion._flow_actor(user)
                 doc = build_warehouse_doc(
                     stage=await self.promotion._compute_stage(promotion),

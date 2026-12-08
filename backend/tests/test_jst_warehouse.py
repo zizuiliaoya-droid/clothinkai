@@ -1,4 +1,5 @@
 """合成样本验证聚水潭 39 列文件往返与批量推仓；不包含客户原始表。"""
+# ruff: noqa: F811 -- pytest uses the imported bundle fixture through a parameter of the same name.
 
 import io
 from datetime import UTC, datetime, timedelta
@@ -10,7 +11,7 @@ import pytest
 import pytest_asyncio
 import xlrd
 from openpyxl import Workbook
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 
 from app.core.exceptions import AppException
 from app.core.tenancy import tenant_id_ctx
@@ -26,6 +27,9 @@ from app.modules.promotion.jst_service import JstWarehouseService
 from app.modules.promotion.models import Promotion
 from app.modules.promotion.service import PromotionService
 from tests.api.test_warehouse_api import _call, _goods
+from tests.integration.test_bundle_components import (
+    bundle,  # noqa: F401 -- shared synthetic fixture
+)
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
@@ -405,3 +409,111 @@ async def test_snapshot_change_blocks_old_return(session, sample, flow_users):
     )
     assert result.items[0].status == "failed" and "已变化" in result.items[0].message
     assert (await session.get(Promotion, pid)).ship_waybill is None
+
+
+async def test_failed_group_then_valid_same_goods_clears_expired_cache(
+    session, sample, flow_users, blogger_factory, promotion_factory
+):
+    first, items = await sample(two=True)
+    second = await promotion_factory.promotion(
+        style=items[0][0],
+        blogger=await blogger_factory.blogger(),
+        pr=flow_users.pr,
+        sku_id=items[0][1].id,
+        goods_main_id=first.goods_main_id,
+        items=items,
+        ship_status="待打单",
+        receiver_name="合成收件人",
+        receiver_phone="13800000000",
+        receiver_address="浙江省杭州市西湖区合成地址",
+        ship_pushed_at=datetime.now(UTC) - timedelta(hours=1),
+    )
+    await session.commit()
+    first_id, second_id = first.id, second.id
+    service = JstWarehouseService(PromotionService(session))
+    await service.export(options(first_id, second_id), flow_users.warehouse)
+    rows = returned(await mapping(session, first_id), items, courier="未知快递")
+    rows += returned(await mapping(session, second_id), items)
+    result = await service.import_results(
+        rows, JstImportOptions(courier="顺丰"), flow_users.warehouse
+    )
+    assert [r.status for r in result.items] == ["failed", "success"]
+    assert (await session.get(Promotion, first_id)).ship_waybill is None
+    assert (await session.get(Promotion, second_id)).ship_waybill is not None
+
+
+async def test_rebuilt_mapping_while_waiting_for_order_lock_is_rejected(
+    session, sample, flow_users, monkeypatch
+):
+    p, items = await sample()
+    pid = p.id
+    promotion = PromotionService(session)
+    service = JstWarehouseService(promotion)
+    await service.export(options(pid), flow_users.warehouse)
+    rows = returned(await mapping(session, pid), items)
+    original = promotion._writable_promotion
+
+    async def after_lock(*args, **kwargs):
+        value = await original(*args, **kwargs)
+        await session.execute(
+            update(JstShipmentExport)
+            .where(JstShipmentExport.promotion_id == pid)
+            .values(online_order_id="CKREBUILT")
+            .execution_options(synchronize_session=False)
+        )
+        return value
+
+    monkeypatch.setattr(promotion, "_writable_promotion", after_lock)
+    result = await service.import_results(
+        rows, JstImportOptions(courier="顺丰"), flow_users.warehouse
+    )
+    assert result.items[0].status == "failed" and "重新生成" in result.items[0].message
+    assert (await session.get(Promotion, pid)).ship_waybill is None
+
+
+async def test_same_style_components_push_export_and_confirm(
+    bundle, session, flow_users, blogger_factory, tenant_ctx
+):
+    from app.modules.promotion.enums import ShipStatus
+    from app.modules.promotion.schemas import GoodsItemIn, PromotionCreate, PromotionShipPushRequest
+
+    style, top, skirt, goods, _ = bundle
+    promotion = PromotionService(session)
+    p = await promotion.create_promotion(
+        PromotionCreate(
+            style_id=style.id,
+            goods_main_id=goods.id,
+            blogger_id=(await blogger_factory.blogger()).id,
+            cooperation_mode="送拍",
+            platform="抖音",
+            quote_amount=Decimal("200"),
+            scheduled_publish_date=(datetime.now(UTC) + timedelta(days=4)).date(),
+            need_shipping=True,
+            receiver_name="合成收件人",
+            receiver_phone="13800000000",
+            receiver_address="浙江省杭州市合成地址",
+            items=[
+                GoodsItemIn(style_id=style.id, sku_id=top.id, component_key="上衣"),
+                GoodsItemIn(style_id=style.id, sku_id=skirt.id, component_key="半裙"),
+            ],
+        ),
+        flow_users.admin,
+        ship_status=ShipStatus.PENDING,
+    )
+    await promotion.ship_push(p.id, PromotionShipPushRequest(), flow_users.pr_manager)
+    service = JstWarehouseService(promotion)
+    content = await service.export(options(p.id, price_mode="sample_zero"), flow_users.warehouse)
+    sheet = xlrd.open_workbook(file_contents=content).sheet_by_index(0)
+    assert [sheet.cell_value(i, 20) for i in (1, 2)] == [top.sku_code, skirt.sku_code]
+    rows = returned(
+        await mapping(session, p.id),
+        [(style, top), (style, skirt)],
+        shipped_at=datetime.now(UTC) - timedelta(minutes=1),
+    )
+    result = await service.import_results(
+        rows, JstImportOptions(courier="顺丰", confirm_shipped=True), flow_users.warehouse
+    )
+    assert result.items[0].status == "success"
+    stored = await session.get(Promotion, p.id)
+    assert stored.ship_status == "已发货" and stored.cost_snapshot == Decimal("115")
+    assert stored.quote_amount == Decimal("200")
