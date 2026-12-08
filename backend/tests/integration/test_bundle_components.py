@@ -183,27 +183,33 @@ async def test_missing_and_wrong_component_are_rejected(bundle, session, tenant_
         )
 
 
+@pytest.mark.rls
 async def test_component_rows_are_hidden_from_other_tenant_with_real_rls(
     bundle, session, tenant_a, tenant_b
 ):
     _, _, _, goods, _ = bundle
-    await session.execute(text("SET LOCAL ROLE clothing_app"))
-    await session.execute(
-        text("SELECT set_config('app.tenant_id', :tid, true)"), {"tid": str(tenant_b.id)}
-    )
-    await session.execute(text("SELECT set_config('app.bypass_rls', 'off', true)"))
+    # Runs in the PG18 job bootstrapped with the real migration-owner grants.
+    # Roll back the savepoint to restore SET LOCAL even if a database assertion fails.
+    role_scope = await session.begin_nested()
     try:
+        await session.execute(text("SET LOCAL ROLE clothing_app"))
+        await session.execute(text("SELECT set_config('app.bypass_rls', 'off', true)"))
         assert (await session.execute(text("SELECT current_user"))).scalar_one() == "clothing_app"
-        assert (
+        assert tuple(
+            (
+                await session.execute(
+                    text("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname=current_user")
+                )
+            ).one()
+        ) == (False, False)
+        query = text("SELECT count(*) FROM goods_style_item WHERE goods_main_id=CAST(:gid AS uuid)")
+        for tenant_id, expected_count in ((tenant_a.id, 2), (tenant_b.id, 0)):
             await session.execute(
-                text(
-                    "SELECT count(*) FROM goods_style_item WHERE goods_main_id=CAST(:gid AS uuid)"
-                ),
-                {"gid": goods.id},
+                text("SELECT set_config('app.tenant_id', :tid, true)"), {"tid": str(tenant_id)}
             )
-        ).scalar_one() == 0
+            assert (await session.execute(query, {"gid": goods.id})).scalar_one() == expected_count
     finally:
-        await session.execute(text("RESET ROLE"))
+        await role_scope.rollback()
 
 
 async def test_disabled_component_sku_rejected(bundle, session):
