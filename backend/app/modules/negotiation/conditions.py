@@ -66,28 +66,32 @@ def can_adjust(row: Negotiation | Promotion, actor: FlowActor) -> bool:
 
 
 async def full_sample_cost(session: AsyncSession, promotion: Promotion) -> Decimal | None:
-    """按履约明细逐款计成本；promotion_item 唯一约束保证一款一件。"""
+    """按履约明细逐款计成本；promotion_item 按款式及部件分别记录一件。"""
     rows = (
         await session.execute(
-            select(PromotionItem.style_id, PromotionItem.sku_id).where(
+            select(PromotionItem.style_id, PromotionItem.sku_id, PromotionItem.component_key).where(
                 PromotionItem.tenant_id == promotion.tenant_id,
                 PromotionItem.promotion_id == promotion.id,
             )
         )
     ).all()
-    costs: dict[UUID, Decimal | None] = {}
+    costs: dict[tuple[UUID, str], Decimal | None] = {}
     if promotion.goods_main_id:
         members = (
             await session.execute(
-                select(GoodsStyleItem.style_id, GoodsStyleItem.single_goods_cost).where(
+                select(
+                    GoodsStyleItem.style_id,
+                    GoodsStyleItem.component_key,
+                    GoodsStyleItem.single_goods_cost,
+                ).where(
                     GoodsStyleItem.tenant_id == promotion.tenant_id,
                     GoodsStyleItem.goods_main_id == promotion.goods_main_id,
                     GoodsStyleItem.is_active.is_(True),
                 )
             )
         ).all()
-        for style, value in members:
-            costs[style] = value
+        for style, component, value in members:
+            costs[(style, component)] = value
     if not rows:
         if costs:
             return (
@@ -99,10 +103,14 @@ async def full_sample_cost(session: AsyncSession, promotion: Promotion) -> Decim
         return sku.cost_price if sku else None
     total = Decimal(0)
     items = PromotionItemRepository(session)
-    for style_id, sku_id in rows:
-        value = costs.get(style_id)
+    for style_id, sku_id, component_key in rows:
+        value = costs.get((style_id, component_key))
         if value is None:
-            value = await items.sample_cost([(style_id, sku_id)])
+            if component_key:
+                sku = await session.get(Sku, sku_id)
+                value = sku.cost_price if sku else None
+            else:
+                value = await items.sample_cost([(style_id, sku_id)])
         if value is None:
             return None
         total += value

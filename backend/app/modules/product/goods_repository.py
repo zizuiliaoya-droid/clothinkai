@@ -206,7 +206,7 @@ class GoodsRepository:
             await self._session.execute(
                 text(
                     f"""
-                    SELECT gi.goods_main_id, gi.id, gi.style_id, gi.single_goods_cost,
+                    SELECT gi.goods_main_id, gi.id, gi.style_id, gi.single_goods_cost, gi.component_key, gi.allowed_sku_ids,
                            {effective_member_cost_sql()} AS effective_cost,
                             gi.sort_order, gi.is_active,
                            s.style_code, s.style_name,

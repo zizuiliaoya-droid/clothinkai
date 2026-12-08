@@ -181,6 +181,8 @@ export async function listGoodsForStyle(styleId: string): Promise<GoodsOption[]>
 
 /** 商品的成员款式。单品恰好 1 个，套装 ≥2 个。 */
 export interface GoodsStyleItem {
+  component_key?: string;
+  allowed_sku_ids?: string[];
   id: string;
   style_id: string;
   style_code: string | null;
@@ -194,6 +196,8 @@ export interface GoodsStyleItem {
 }
 
 export interface GoodsStyleItemInput {
+  component_key?: string;
+  allowed_sku_ids?: string[];
   style_id: string;
   single_goods_cost?: string | null;
   sort_order?: number;

@@ -7,7 +7,7 @@ import { useQueries } from "@tanstack/react-query";
 import { listSkusByStyle } from "@/features/product/api";
 import type { GoodsMember } from "@/features/promotion/types";
 import { colorSizeLabel } from "@/features/promotion/shipDisplay";
-import { itemFieldName } from "./goodsItemsForm";
+import { itemFieldName, itemIdentity } from "./goodsItemsForm";
 import { matchLegacyColorSpec } from "./matchLegacyColorSpec";
 
 type Props = {
@@ -23,15 +23,16 @@ type Props = {
 export function GoodsItemsFields({ form, members, legacy, disabled, optional }: Props) {
   const { token } = theme.useToken();
   const [preselected, setPreselected] = useState<string | null>(null);
+  const styleIds = [...new Set(members.map(m => m.style_id))];
   const queries = useQueries({
-    queries: members.map((m) => ({
-      queryKey: ["skus-by-style", m.style_id],
-      queryFn: () => listSkusByStyle(m.style_id),
+    queries: styleIds.map((id) => ({
+      queryKey: ["skus-by-style", id],
+      queryFn: () => listSkusByStyle(id),
       staleTime: 60_000,
     })),
   });
 
-  const legacyIndex = legacy ? members.findIndex((m) => m.style_id === legacy.styleId) : -1;
+  const legacyIndex = legacy ? styleIds.indexOf(legacy.styleId) : -1;
   const legacySkus = legacyIndex >= 0 ? queries[legacyIndex]?.data : undefined;
 
   const legacyStyleId = legacy?.styleId ?? null;
@@ -50,18 +51,18 @@ export function GoodsItemsFields({ form, members, legacy, disabled, optional }: 
 
   return (
     <>
-      {members.map((m, i) => {
-        const q = queries[i];
-        const options = (q?.data ?? []).map((s) => ({ label: colorSizeLabel(s.color, s.size), value: s.id }));
+      {members.map((m) => {
+        const q = queries[styleIds.indexOf(m.style_id)];
+        const options = (q?.data ?? []).filter(s => !m.allowed_sku_ids?.length || m.allowed_sku_ids.includes(s.id)).map((s) => ({ label: colorSizeLabel(s.color, s.size), value: s.id }));
         const label = (
           <Tooltip title={m.goods_title !== m.display_short_name ? m.goods_title : undefined}>
-            <span>{members.length > 1 ? `颜色尺码 · ${m.display_short_name}` : "颜色尺码"}</span>
+            <span>{members.length > 1 ? `颜色尺码 · ${m.component_key || m.display_short_name}` : "颜色尺码"}</span>
           </Tooltip>
         );
         return (
           <Form.Item
-            key={m.style_id}
-            name={itemFieldName(m.style_id)}
+            key={itemIdentity(m)}
+            name={itemFieldName(m.style_id, m.component_key)}
             label={label}
             required={!optional}
             rules={optional ? [] : [{ required: true, message: "必填" }]}
@@ -73,7 +74,7 @@ export function GoodsItemsFields({ form, members, legacy, disabled, optional }: 
             style={{ marginBottom: 12 }}
           >
             <Select
-              aria-label={members.length > 1 ? `${m.display_short_name} 颜色尺码` : "颜色尺码"}
+              aria-label={members.length > 1 ? `${m.component_key || m.display_short_name} 颜色尺码` : "颜色尺码"}
               placeholder="选择颜色 / 尺码"
               showSearch
               optionFilterProp="label"

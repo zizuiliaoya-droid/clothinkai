@@ -1321,6 +1321,8 @@ class TestGoodsMembers:
         assert [m.model_dump() for m in single.members] == [
             {
                 "style_id": world.style.id,
+                "component_key": "",
+                "allowed_sku_ids": [],
                 "display_short_name": "飞狐短裙",
                 "goods_title": "飞狐短裙全称",
                 "style_main_image_url": None,

@@ -403,6 +403,8 @@ jobs:
             tests/integration/test_e2e_review_to_paid.py \
             tests/integration/test_promotion_publish.py \
             tests/integration/test_promotion_shipping.py \
+            tests/integration/test_bundle_components.py \
+            tests/test_jst_warehouse.py \
             tests/integration/test_publish_progress.py \
             tests/integration/test_line_timeline.py \
             tests/integration/test_stage_sql_parity.py \

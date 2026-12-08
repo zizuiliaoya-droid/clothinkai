@@ -38,6 +38,8 @@ from app.modules.flow.line_events import (
 from app.modules.flow.matrix import FlowActor, Level, View, cell_level, ui_for
 from app.modules.metric_config.service import PlatformMetricSettingService
 from app.modules.metric_config.settings import PlatformMetricSettings
+from app.modules.product.component_selection import validate_components
+from app.modules.product.components import SelectedItemRow
 from app.modules.product.images import resolve_style_image
 from app.modules.product.models import Sku
 from app.modules.product.repository import SkuRepository, StyleRepository
@@ -276,7 +278,7 @@ class PromotionServiceBase:
         quote_amount: Decimal,
         goods_main_id: UUID | None,
         sku: Sku | None,
-        selected_skus: list[tuple[UUID, UUID]] | None = None,
+        selected_skus: list[SelectedItemRow] | None = None,
     ) -> tuple[Decimal, Decimal | None]:
         """按合作模式决定 (博主服务费, 样品成本)，强制覆盖调用方传值。
 
@@ -437,7 +439,11 @@ class PromotionServiceBase:
         """明细的时间线值 ``[[款式简称, 颜色, 尺码]]``（按 ``sort_order``；不放编码，流程线 6.3、D13）。"""
         views = (await self._items_repo.list_by_promotions([promotion_id])).get(promotion_id, [])
         return [
-            [normalize_goods_short_name(v.style_short_name) or v.style_name, v.color, v.size]
+            [
+                v.component_key or normalize_goods_short_name(v.style_short_name) or v.style_name,
+                v.color,
+                v.size,
+            ]
             for v in views
         ]
 
@@ -604,13 +610,32 @@ class PromotionServiceBase:
         items: builtins.list[GoodsItemIn],
         required_members: builtins.list[UUID] | None = None,
         allow_extra: bool = False,
-    ) -> builtins.list[tuple[UUID, UUID]]:
+    ) -> builtins.list[SelectedItemRow]:
         """推广单商品明细入参校验（``POST /``；之后 ``PUT /{id}/items`` 与推送补选共用）。
 
         顺序：同一款式出现两次 → 缺少必需成员 / 当前入口不能追加款式 → 有行没选 sku
         （都是 422 ``VALIDATION_ERROR``）→ sku 不存在、已删或不属于该行款式（422 ``INVALID_SKU_REFERENCE``）。
         返回按传入顺序的 ``(style_id, sku_id)``，给 ``PromotionItemRepository.replace``。
         """
+        components = await self._items_repo.components_of(goods_main_id)
+        if any(c.component_key for c in components):
+            required_styles = {c.style_id for c in components} | set(required_members or [])
+            for extra_style_id in {i.style_id for i in items} - required_styles:
+                extra_style = await self._style_repo.get_by_id(extra_style_id)
+                if extra_style is None or extra_style.is_deleted or not extra_style.is_active:
+                    raise InvalidStyleReferenceError("追加款式不存在、已删除或已停用")
+            skus = await self._items_repo.skus_by_ids([i.sku_id for i in items if i.sku_id])
+            component_rows = validate_components(
+                components,
+                items,
+                skus,
+                require_sku=True,
+                extra_styles=required_members or [],
+                allow_extra=allow_extra,
+            )
+            return cast(builtins.list[SelectedItemRow], component_rows)
+        if any(i.component_key for i in items):
+            raise ValidationError("该商品没有配置套装部件")
         given = [item.style_id for item in items]
         duplicates = [s for s in dict.fromkeys(given) if given.count(s) > 1]
         if duplicates:
@@ -637,7 +662,7 @@ class PromotionServiceBase:
             extra_style = await self._style_repo.get_by_id(extra_style_id)
             if extra_style is None or extra_style.is_deleted or not extra_style.is_active:
                 raise InvalidStyleReferenceError("追加款式不存在、已删除或已停用")
-        rows: builtins.list[tuple[UUID, UUID]] = []
+        rows: builtins.list[SelectedItemRow] = []
         no_sku: builtins.list[UUID] = []
         for item in items:
             if item.sku_id is None:
@@ -649,8 +674,9 @@ class PromotionServiceBase:
                 "每个款式都要选颜色尺码",
                 details={"missing_sku_style_ids": [str(s) for s in no_sku]},
             )
-        skus = await self._items_repo.skus_by_ids([sku_id for _, sku_id in rows])
-        for row_style_id, sku_id in rows:
+        skus = await self._items_repo.skus_by_ids([r[1] for r in rows])
+        for row in rows:
+            row_style_id, sku_id = row[:2]
             sku = skus.get(sku_id)
             if sku is None or sku.is_deleted or sku.style_id != row_style_id:
                 raise InvalidSkuReferenceError(
@@ -669,6 +695,7 @@ class PromotionServiceBase:
             responses.append(
                 PromotionItemResponse(
                     style_id=view.style_id,
+                    component_key=view.component_key,
                     display_short_name=normalize_goods_short_name(view.style_short_name)
                     or view.style_name,
                     goods_title=view.style_name,
@@ -702,7 +729,10 @@ class PromotionServiceBase:
             items = (await self._items_repo.list_by_promotions([promotion.id])).get(
                 promotion.id, []
             )
-        return list(dict.fromkeys([*required, *(item.style_id for item in items)]))
+        return [
+            *required,
+            *dict.fromkeys(item.style_id for item in items if item.style_id not in required),
+        ]
 
     def _goods_member_responses(
         self,
@@ -814,6 +844,10 @@ class PromotionServiceBase:
                 [promotion.id], tenant_id=promotion.tenant_id
             )
         freight = freights.get(promotion.id)
+        components = await self._items_repo.components_of(promotion.goods_main_id)
+        component_complete = {(c.style_id, c.component_key) for c in components}.issubset(
+            {(i.style_id, i.component_key) for i in items}
+        )
         return build_promotion_doc(
             promotion,
             stage=stage,
@@ -825,7 +859,8 @@ class PromotionServiceBase:
             if stage == "召回中" and promotion.publish_status == "已发布"
             else None,
             negotiator_id=negotiators.get(promotion.id),
-            items_complete=goods_items_complete((i.style_id for i in items), members),
+            items_complete=goods_items_complete((i.style_id for i in items), members)
+            and component_complete,
             settlement_status=(
                 attachment_refs.settlement_status if attachment_refs is not None else None
             ),
@@ -1068,6 +1103,15 @@ class PromotionServiceBase:
         if style_names is None:
             style_names = await self._items_repo.style_names(members)
         goods_members = self._goods_member_responses(promotion, members, style_names)
+        components = await self._items_repo.components_of(promotion.goods_main_id)
+        if any(c.component_key for c in components):
+            names_by_style = {m.style_id: m for m in goods_members}
+            goods_members = [
+                names_by_style[c.style_id].model_copy(
+                    update={"component_key": c.component_key, "allowed_sku_ids": c.allowed_sku_ids}
+                )
+                for c in components
+            ] + [m for m in goods_members if m.style_id not in {c.style_id for c in components}]
         doc = await self._promotion_doc(
             promotion,
             stage=stage,

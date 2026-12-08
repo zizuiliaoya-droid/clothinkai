@@ -10,7 +10,7 @@ import {
   type FormFieldName,
   type MissingToFieldsResult,
 } from "@/features/flow/missingToFields";
-import { itemFieldName, type ItemValues } from "@/features/promotion/components/goodsItemsForm";
+import { itemFieldName, itemIdentity, type ItemValues } from "@/features/promotion/components/goodsItemsForm";
 import type { GoodsMember } from "@/features/promotion/types";
 import type { Goods } from "@/features/product/api";
 import type {
@@ -54,13 +54,14 @@ export function negotiationItemsIncomplete(
   members: readonly GoodsMember[],
   items: ItemValues | undefined
 ): boolean {
-  return !members.length || members.some((m) => !items?.[m.style_id]);
+  return !members.length || members.some((m) => !items?.[itemIdentity(m)]);
 }
 
 /** 已有谈款的成员行 = 明细的款式（按明细顺序）。存量草稿没有明细时为空，弹窗再按款式调 goods-members。 */
 export function membersFromItems(row: Pick<Negotiation, "items">): GoodsMember[] {
   return (row.items ?? []).map((i) => ({
     style_id: i.style_id,
+    ...(i.component_key ? {component_key: i.component_key} : {}),
     display_short_name: i.display_short_name,
     goods_title: i.goods_title,
   }));
@@ -86,7 +87,7 @@ export function negotiationFormInitial(
 ): NegotiationFormValues {
   const items: ItemValues = {};
   for (const i of row.items ?? []) {
-    if (i.sku_id) items[i.style_id] = i.sku_id;
+    if (i.sku_id) items[itemIdentity(i)] = i.sku_id;
   }
   return {
     selection_pending: row.selection_pending ?? false,
@@ -109,7 +110,7 @@ export function negotiationItemsPayload(
   members: readonly GoodsMember[],
   values: ItemValues | undefined
 ): NegotiationItemIn[] {
-  return members.map((m) => ({ style_id: m.style_id, sku_id: values?.[m.style_id] || null }));
+  return members.map((m) => ({ style_id: m.style_id, sku_id: values?.[itemIdentity(m)] || null, ...(m.component_key ? {component_key: m.component_key} : {}) }));
 }
 
 /**
@@ -150,15 +151,15 @@ export function negotiationPayload(
 export function cooperationGoodsFields(goods: Goods): {style_id: string | null; goods_main_id: string; members: GoodsMember[]} {
   const active = goods.items.filter(item => item.is_active);
   return {style_id: active[0]?.style_id ?? null, goods_main_id: goods.id,
-    members: active.map(item => ({style_id: item.style_id,
+    members: active.map(item => ({style_id: item.style_id, component_key: item.component_key, allowed_sku_ids: item.allowed_sku_ids,
       display_short_name: item.style_short_name || item.style_name || item.style_code || "款式",
       goods_title: item.style_name ?? ""}))};
 }
 
 function sameStyles(a: readonly GoodsMember[], b: readonly GoodsMember[]): boolean {
   if (a.length !== b.length) return false;
-  const ids = new Set(a.map((m) => m.style_id));
-  return b.every((m) => ids.has(m.style_id));
+  const ids = new Set(a.map(itemIdentity));
+  return b.every((m) => ids.has(itemIdentity(m)));
 }
 
 /**
@@ -215,12 +216,12 @@ export function missingFieldsFor(
     const rest = result.rest ? `${result.rest}、${goods.label}` : `缺：${goods.label}`;
     return { fields: result.fields, rest };
   }
-  const empty = members.filter((m) => !items?.[m.style_id]);
+  const empty = members.filter((m) => !items?.[itemIdentity(m)]);
   const rows = empty.length ? empty : members;
   return {
     fields: [
       ...result.fields,
-      ...rows.map((m) => ({ name: itemFieldName(m.style_id), errors: ["必填"] })),
+      ...rows.map((m) => ({ name: itemFieldName(m.style_id, m.component_key), errors: ["必填"] })),
     ],
     rest: result.rest,
   };

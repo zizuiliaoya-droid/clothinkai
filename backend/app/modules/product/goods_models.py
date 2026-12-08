@@ -32,6 +32,7 @@ from sqlalchemy import (
     Text,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -106,10 +107,16 @@ class GoodsStyleItem(TenantScopedModel):
         ForeignKey("goods_main.id", ondelete="CASCADE"),
         nullable=False,
     )
+    component_key: Mapped[str] = mapped_column(String(64), nullable=False, server_default="")
+
     style_id: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True),
         ForeignKey("style.id", ondelete="RESTRICT"),
         nullable=False,
+    )
+
+    allowed_sku_ids: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
     )
 
     single_goods_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
@@ -129,6 +136,7 @@ class GoodsStyleItem(TenantScopedModel):
             "tenant_id",
             "goods_main_id",
             "style_id",
+            "component_key",
             unique=True,
         ),
         Index("idx_goods_style_item_goods", "tenant_id", "goods_main_id", "is_active"),

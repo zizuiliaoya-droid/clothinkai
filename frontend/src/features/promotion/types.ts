@@ -75,6 +75,8 @@ export type ShipStatusFilter = ShipStatus | "none";
 
 /** 商品明细一行（颜色尺码，流程线 7.3）。颜色尺码实时读 SKU；界面不显示 SKU 编码（规-1）。 */
 export interface PromotionItem {
+  component_key?: string;
+  allowed_sku_ids?: string[];
   style_id: string;
   /** 款式简称，没填回落款式名。 */
   display_short_name: string;
@@ -88,6 +90,8 @@ export interface PromotionItem {
 
 /** 明细应有的一个成员款式：套装 = 启用成员（按顺序），单品或没有归属 = 自身。弹窗按它每个成员出一行。 */
 export interface GoodsMember {
+  component_key?: string;
+  allowed_sku_ids?: string[];
   style_id: string;
   /** 款式简称，没填回落款式名。 */
   display_short_name: string;
@@ -99,6 +103,8 @@ export interface GoodsMember {
 
 /** 写入明细的一行：推广单入口每行都要有 sku_id，款式集合 = 归属商品的启用成员（后端校验）。 */
 export interface GoodsItemIn {
+  component_key?: string;
+  allowed_sku_ids?: string[];
   style_id: string;
   sku_id: string;
 }

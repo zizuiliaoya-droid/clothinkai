@@ -22,7 +22,7 @@ export function BulkDeliveryPicker({ids, disabled, onAssign}: {ids: string[]; di
         const fields = cooperationGoodsFields(await getCooperationGoods(choice.value));
         if (!fields.style_id) throw new Error("所选商品没有启用成员");
         return {id: ids[index], selection: {style_id: fields.style_id, goods_main_id: choice.value,
-          items: fields.members.map(m => ({style_id: m.style_id, sku_id: null}))}};
+          items: fields.members.map(m => ({style_id: m.style_id, sku_id: null, component_key: m.component_key}))}};
       }));
       onAssign(selections); setChoices([]);
     } catch (error) {message.error(extractErrorMessage(error));}

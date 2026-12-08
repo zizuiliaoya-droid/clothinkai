@@ -1,3 +1,4 @@
+import { itemIdentity } from "@/features/promotion/components/goodsItemsForm";
 import dayjs from "dayjs";
 import type { GoodsMember } from "@/features/promotion/types";
 import type { Negotiation, NegotiationCreate } from "./types";
@@ -19,7 +20,7 @@ export interface CreateDraftRow {
 export function draftValues(payload: NegotiationCreate): NegotiationFormValues {
   return {...payload, repeat_cooperation: !!payload.repeat_reason, scheduled_publish_date: payload.scheduled_publish_date ? dayjs(payload.scheduled_publish_date) : null,
     quote_amount: payload.quote_amount == null ? null : Number(payload.quote_amount),
-    items: Object.fromEntries((payload.items ?? []).filter(i => i.sku_id).map(i => [i.style_id, i.sku_id!]))};
+    items: Object.fromEntries((payload.items ?? []).filter(i => i.sku_id).map(i => [itemIdentity(i), i.sku_id!]))};
 }
 export function actionBlock(row: Negotiation, action: BulkAction): string | null {
   const rule = row.ui?.actions?.[BULK_ACTION_UI[action]];

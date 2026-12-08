@@ -20,6 +20,8 @@ export type CooperationMode = "寄拍" | "送拍" | "置换";
 
 /** 谈款商品明细一行（7.2）。颜色尺码实时读 SKU；`sku_id` 为空 = 还没选。界面不显示编码（规-1）。 */
 export interface NegotiationItem {
+  component_key?: string;
+  allowed_sku_ids?: string[];
   id: string;
   style_id: string;
   /** 搜索、导出用，界面不显示。 */
@@ -36,6 +38,8 @@ export interface NegotiationItem {
 
 /** 写入谈款明细的一行：sku 可空，保存和提交审核均不卡，推送仓库前补齐。 */
 export interface NegotiationItemIn {
+  component_key?: string;
+  allowed_sku_ids?: string[];
   style_id: GoodsItemIn["style_id"];
   sku_id: string | null;
 }

@@ -56,6 +56,8 @@ class GoodsStyleItemIn(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
+    component_key: str = Field(default="", max_length=64)
+    allowed_sku_ids: list[UUID] = Field(default_factory=list, max_length=200)
     style_id: UUID
     single_goods_cost: Decimal | None = Field(default=None, ge=0, decimal_places=2)
     """该款在该商品下的单件货品成本。NULL 表示自动引用当前有效 SKU 成本，非 NULL 为手工覆盖。"""
@@ -69,6 +71,8 @@ class GoodsStyleItemResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
+    component_key: str = Field(default="", max_length=64)
+    allowed_sku_ids: list[UUID] = Field(default_factory=list, max_length=200)
     style_id: UUID
     style_code: str | None = None
     style_name: str | None = None

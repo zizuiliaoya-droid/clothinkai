@@ -6,7 +6,7 @@ export function goodsCooperationLabel(goods: Goods): string {
     const item = members[0];
     return `${item?.style_code ?? ""} ${goods.short_name || item?.style_short_name || item?.style_name || goods.goods_title}`.trim();
   }
-  return `（${members.map(item => `${item.style_code ?? ""} ${item.style_short_name || item.style_name || ""}`.trim()).join(" & ")}）`;
+  return `（${members.map(item => `${item.style_code ?? ""} ${item.component_key || item.style_short_name || item.style_name || ""}`.trim()).join(" & ")}）`;
 }
 
 export function defaultSalesLink(links: readonly GoodsSalesLink[]): string | undefined {
