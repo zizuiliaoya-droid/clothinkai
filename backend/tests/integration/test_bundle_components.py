@@ -204,3 +204,54 @@ async def test_component_rows_are_hidden_from_other_tenant_with_real_rls(
         ).scalar_one() == 0
     finally:
         await session.execute(text("RESET ROLE"))
+
+
+async def test_disabled_component_sku_rejected(bundle, session):
+    style, top, skirt, goods, _ = bundle
+    top.is_active = False
+    await session.flush()
+    with pytest.raises(InvalidSkuReferenceError, match="已停用"):
+        await PromotionService(session)._validate_goods_items(
+            goods_main_id=goods.id,
+            style_id=style.id,
+            items=[
+                GoodsItemIn(style_id=style.id, sku_id=top.id, component_key="上衣"),
+                GoodsItemIn(style_id=style.id, sku_id=skirt.id, component_key="半裙"),
+            ],
+        )
+
+
+async def test_migration_refuses_dropping_a_single_named_component(
+    session, product_factory, tenant_a, flow_users
+):
+    import importlib.util
+    from pathlib import Path
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    style = await product_factory.style()
+    sku = await product_factory.sku(style)
+    await GoodsService(session).create(
+        GoodsMainCreate(
+            goods_title="单件有规格范围",
+            items=[
+                GoodsStyleItemIn(style_id=style.id, component_key="上衣", allowed_sku_ids=[sku.id])
+            ],
+        ),
+        tenant_id=tenant_a.id,
+        user_id=flow_users.admin.id,
+    )
+    spec = importlib.util.spec_from_file_location(
+        "migration084",
+        Path(__file__).resolve().parents[2] / "alembic/versions/084_bundle_components.py",
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    def downgrade(sync_session):
+        with Operations.context(MigrationContext.configure(sync_session.connection())):
+            module.downgrade()
+
+    with pytest.raises(RuntimeError, match="部件数据已产生"):
+        await session.run_sync(downgrade)
