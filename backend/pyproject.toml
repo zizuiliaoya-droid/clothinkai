@@ -95,6 +95,7 @@ module = [
     "slowapi.*",
     "openpyxl.*",
     "xlrd.*",
+    "xlwt.*",
 ]
 ignore_missing_imports = true
 

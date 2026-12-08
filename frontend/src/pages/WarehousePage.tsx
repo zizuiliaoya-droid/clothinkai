@@ -4,6 +4,8 @@ import { DownloadOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
+import { useReadOnlySupport } from "@/stores/supportStore";
+import { JstExportButton, JstImportButton } from "@/features/warehouse/components/JstExchange";
 import { DisplayNameCell } from "@/components/DisplayNameCell/DisplayNameCell";
 import { FlowAction } from "@/features/flow/FlowAction";
 import { shipStatusStyle } from "@/features/flow/stageStyle";
@@ -35,6 +37,7 @@ const fmtTime = (v: string | null) => (v ? dayjs(v).format("YYYY-MM-DD HH:mm") :
  * 回填按钮按行 `ui.actions.ship_fill`，导出按页级 `ui.actions.export`；不放时间线、不做批量回填。
  */
 export function WarehousePage() {
+  const readOnly = useReadOnlySupport();
   const { token } = theme.useToken();
   const [bucket, setBucket] = useState<WarehouseBucket>("待打单");
   const [keyword, setKeyword] = useState("");
@@ -42,6 +45,7 @@ export function WarehousePage() {
   const [pageSize, setPageSize] = useState(20);
   const [target, setTarget] = useState<WarehouseShipmentRow | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
 
   const kw = keyword.trim() || undefined;
   const { data, isLoading, error } = useQuery({
@@ -53,6 +57,9 @@ export function WarehousePage() {
 
   const rows = data?.items ?? [];
   const canExport = Boolean(data?.ui.actions?.export) && bucket === "待打单";
+  const selectedIds = selected.filter(id => rows.some(row => row.id === id));
+  // 列表入口本身已要求 promotion_ship:fill；空桶也能上传并取得逐单说明。
+  const canImport = !readOnly && Boolean(data);
   const secondary: CSSProperties = { color: token.colorTextSecondary, fontSize: token.fontSizeSM };
   const dash = <span style={{ color: token.colorTextSecondary }}>—</span>;
 
@@ -198,7 +205,10 @@ export function WarehousePage() {
     <Card
       title={title}
       extra={
-        canExport ? (
+        <Space wrap>
+        {canImport && <JstImportButton couriers={data?.couriers ?? []} />}
+        {canExport && !readOnly && <JstExportButton ids={selectedIds} />}
+        {canExport ? (
           <Button
             icon={<DownloadOutlined />}
             loading={exporting}
@@ -207,7 +217,8 @@ export function WarehousePage() {
           >
             导出待打单 Excel
           </Button>
-        ) : null
+        ) : null}
+        </Space>
       }
     >
       <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
@@ -216,6 +227,7 @@ export function WarehousePage() {
           onChange={(v) => {
             setBucket(v);
             setPage(1);
+            setSelected([]);
           }}
           options={[...WAREHOUSE_BUCKETS]}
         />
@@ -227,6 +239,7 @@ export function WarehousePage() {
           onSearch={(v) => {
             setKeyword(v);
             setPage(1);
+            setSelected([]);
           }}
         />
       </div>
@@ -236,6 +249,7 @@ export function WarehousePage() {
         loading={isLoading}
         columns={columns}
         dataSource={rows}
+        rowSelection={canExport && !readOnly ? { selectedRowKeys: selectedIds, onChange: keys => setSelected(keys.map(String)) } : undefined}
         scroll={{ x: 1750 }}
         pagination={{
           current: data?.page ?? page,
@@ -247,6 +261,7 @@ export function WarehousePage() {
           onChange: (p, ps) => {
             setPage(p);
             setPageSize(ps);
+            setSelected([]);
           },
         }}
       />

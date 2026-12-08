@@ -1,4 +1,5 @@
 import { useReadOnlySupport } from "@/stores/supportStore";
+import { BatchShipPushButton } from "@/features/warehouse/components/JstExchange";
 import { useEffect, useState } from "react";
 import {
   Alert,
@@ -210,6 +211,7 @@ export function PromotionListPage() {
   const [freightTarget, setFreightTarget] = useState<{ row: Promotion; mode: FreightModalMode } | null>(null);
   // 发货（流程线 8.4）：按行 ui 出菜单项，弹窗在 features/promotion/components/
   const [shipPushTarget, setShipPushTarget] = useState<ShipPushTarget | null>(null);
+  const [shipSelection, setShipSelection] = useState<string[]>([]);
   const [shipWithdrawTarget, setShipWithdrawTarget] = useState<Promotion | null>(null);
   const [receiverTarget, setReceiverTarget] = useState<Promotion | null>(null);
   const [itemsTarget, setItemsTarget] = useState<Promotion | null>(null);
@@ -286,6 +288,8 @@ export function PromotionListPage() {
   // 「新建推广」「导入站外推广」只看页级 ui（流程线 PR-5：持 promotion_create:write 才有，PR 看不到）
   const canCreate = !readOnly && data?.ui?.actions?.create?.state === "enabled";
   const canImport = !readOnly && data?.ui?.actions?.import?.state === "enabled";
+  const canBatchPush = !readOnly && Boolean(data?.items.some(row => row.ui?.actions?.ship_push));
+  const selectedShipIds = shipSelection.filter(id => data?.items.some(row => row.id === id && row.ui?.actions?.ship_push));
 
   /**
    * 审核通过（R2 / R3）。成功提示按接口的 review_outcome 出，不看 settlement_status（置换单直接已结款）；
@@ -707,6 +711,7 @@ export function PromotionListPage() {
     return { ...column, fixed: screens.xl && !reordered ? column.fixed : undefined };
   });
   const toolbar = <Space wrap className="promotion-toolbar">
+    {canBatchPush && <BatchShipPushButton ids={selectedShipIds} onDone={() => setShipSelection([])} />}
     {!readOnly && <PromotionColumnSettings key={columnSettings.userId} {...columnSettings}
       options={allowedColumns.map((column) => ({ key: column.key, label: typeof column.title === "string" ? column.title : column.key }))} />}
     {canImport && <ImportUploadButton source="manual_promotion" label="导入站外推广"
@@ -784,6 +789,11 @@ export function PromotionListPage() {
         loading={isLoading}
         columns={displayColumns}
         dataSource={data?.items ?? []}
+        rowSelection={canBatchPush ? {
+          selectedRowKeys: selectedShipIds,
+          onChange: keys => setShipSelection(keys.map(String)),
+          getCheckboxProps: row => ({ disabled: !row.ui?.actions?.ship_push, className: LINE_ROW_IGNORE_CLASS }),
+        } : undefined}
         // 点一行（操作列、主图、按钮链接以外）或 Enter 开主线抽屉（8.4）
         rowClassName={(r) => [r.line_id ? LINE_ROW_CLASS : "", r.badges?.includes("metrics_due") ? "promotion-metrics-due" : ""].filter(Boolean).join(" ")}
         onRow={(r) => (r.line_id ? lineRowProps(() => openLine(r)) : {})}
