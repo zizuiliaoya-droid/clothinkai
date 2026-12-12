@@ -11,6 +11,7 @@ type Result = keyof typeof labels;
 interface PreviewRow {
   source_id: string; row_number: number; disposition: Result; reason: string;
   existing_codes: string[]; blogger_name: string; product_name: string; pr: string; action: string;
+  cooperation_date?: string; quote?: string; paid?: string;
 }
 interface Preview { preview_token: string; rows: PreviewRow[]; counts: Partial<Record<Result, number>> }
 interface Receipt { created: number; skipped: number; filled: number }
@@ -55,6 +56,9 @@ export function HistoryImportButton() {
     finally { setBusy(false); }
   }
   const selectedIds = new Set(selected);
+  const visible = preview?.rows.filter(r => !filter || r.disposition === filter) ?? [];
+  const selectable = visible.filter(eligible);
+  const fills = visible.filter(r => r.disposition === "fill" && selectedIds.has(r.source_id)).length;
   return <>
     <Button onClick={() => { reset(); setOpen(true); }}>导入历史合作</Button>
     <Modal open={open} title="导入历史合作" width={1080} footer={null}
@@ -68,32 +72,40 @@ export function HistoryImportButton() {
             <Button loading={busy} disabled={busy}>选择文件并预览</Button>
           </Upload>
         </Space>
+        {!preview && !receipt && <Alert type="info" showIcon message="请上传整理后的标准表，选择文件只做预览。"
+          description="原编号请保留，避免重复。跟进中的合作需先由 PR 认领并绑定工作微信，已发文的账号需填写发布日期和链接。已结清归档不会再发起付款或打单。" />}
         {error && <Alert showIcon type="error" message={error} />}
         {receipt && <Alert showIcon type="success" message={`已新增 ${receipt.created} 条，补空 ${receipt.filled ?? 0} 条，跳过 ${receipt.skipped} 条`} />}
         {preview && <>
           <div>{file?.name} · 共 {preview.rows.length} 行。核对结果后选择要录入的合作。</div>
           <Space wrap>
-            <Select<Result> allowClear placeholder="全部结果" value={filter} onChange={setFilter}
+            <Select<Result> allowClear placeholder="全部结果" value={filter} onChange={value => { setFilter(value); setSelected([]); }}
               options={Object.entries(labels).map(([value,label]) => ({value,label: `${label}（${preview.counts[value as Result] ?? 0}）`}))}
               style={{ width: 160 }} />
-            <Button onClick={() => setSelected(preview.rows.filter(eligible).map(r => r.source_id))}>选中全部可录入项</Button>
+            <Button disabled={!selectable.length} onClick={() => setSelected(selectable.map(r => r.source_id))}>
+              {filter ? "选中筛选结果中的可录入项" : "选中全部可录入项"}
+            </Button>
             {!!selected.length && <Button onClick={() => setSelected([])}>清除选择</Button>}
           </Space>
-          <Table<PreviewRow> size="small" scroll={{ x: 860 }} rowKey="row_number"
-            dataSource={preview.rows.filter(r => !filter || r.disposition === filter)} pagination={{ pageSize: 15 }}
-            rowSelection={{ selectedRowKeys: preview.rows.filter(r => eligible(r) && selectedIds.has(r.source_id)).map(r => r.row_number),
+          <Table<PreviewRow> size="small" scroll={{ x: 1460 }} rowKey="row_number"
+            dataSource={visible} pagination={{ pageSize: 15 }}
+            rowSelection={{ selectedRowKeys: visible.filter(r => eligible(r) && selectedIds.has(r.source_id)).map(r => r.row_number),
               preserveSelectedRowKeys: true, getCheckboxProps: r => ({ disabled: !eligible(r) }),
-              onChange: keys => { const chosen = new Set(keys); setSelected(preview.rows.filter(r => eligible(r) && chosen.has(r.row_number)).map(r => r.source_id)); } }}
+              onChange: keys => { const chosen = new Set(keys); setSelected(visible.filter(r => eligible(r) && chosen.has(r.row_number)).map(r => r.source_id)); } }}
             columns={[
               {title:"行号",dataIndex:"row_number",width:55}, {title:"来源编号",dataIndex:"source_id"},
               {title:"博主",dataIndex:"blogger_name"}, {title:"商品",dataIndex:"product_name"}, {title:"对接 PR",dataIndex:"pr"},
+              {title:"合作日期",dataIndex:"cooperation_date",width:110},
+              {title:"处理方式",dataIndex:"action",width:110},
+              {title:"约定费用（元）",dataIndex:"quote",render:(v?:string) => v || "—"},
+              {title:"历史实付（元）",dataIndex:"paid",render:(v?:string) => v || "—"},
               {title:"结果",dataIndex:"disposition",render:(v:Result) => <Tag>{labels[v]}</Tag>},
-              {title:"核对说明",dataIndex:"reason"},
+              {title:"核对说明",dataIndex:"reason",width:205},
               {title:"系统候选单",dataIndex:"existing_codes",render:(v:string[]) => v?.join("、")},
             ]} />
           <Button type="primary" disabled={!selected.length || busy} loading={busy}
             onClick={() => Modal.confirm({ title:`确认录入选中的 ${selected.length} 条历史合作？`,
-              content:"新增合作及补空项将写入当前租户。",okText:"确认录入",cancelText:"返回核对",onOk:commit })}>
+              content:`本次新增 ${selected.length - fills} 条，补充已有单 ${fills} 条。仅写入当前租户，不覆盖已填内容。`,okText:"确认录入",cancelText:"返回核对",onOk:commit })}>
             确认所选（{selected.length}）
           </Button>
         </>}
