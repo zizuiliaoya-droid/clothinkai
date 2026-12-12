@@ -203,9 +203,8 @@ class PromotionReviewMixin(PromotionServiceBase):
             review_payload = {"destination": to_state}
             if updated.quote_amount is not None:
                 # 金额存字符串（6.3）；读时过服务费字段规则（运营删）
-                review_payload["payable"] = str(
-                    (doc.quote_amount or Decimal(0)) + settlement_return_freight(doc)
-                )
+                payable = (doc.quote_amount or Decimal(0)) + settlement_return_freight(doc)
+                review_payload["payable"] = format(payable, ".2f")
         else:
             review_event = LineEventType.REVIEW_REJECTED
             review_payload = {"reject_category": reject_category}

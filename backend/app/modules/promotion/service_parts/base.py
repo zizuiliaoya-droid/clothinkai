@@ -1215,7 +1215,7 @@ class PromotionServiceBase:
             goods_short_name=resolved_goods_short_name,
             quote_amount=(promotion.quote_amount if can_see_quote else None),
             review_payable=(
-                (doc.quote_amount or Decimal(0)) + settlement_return_freight(doc)
+                (doc.quote_amount or Decimal("0.00")) + settlement_return_freight(doc)
                 if can_see_quote
                 and can_see_cost
                 and can_read_field("settlement", "payment_amount", ctx)
