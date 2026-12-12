@@ -316,7 +316,7 @@ export function PromotionListPage() {
     }
     Modal.confirm({
       title: `审核通过 · ${record.internal_code}`,
-      content: approveConfirmText(record.quote_amount, record.existing_settlement_status),
+      content: approveConfirmText(record.review_payable === undefined ? record.quote_amount : record.review_payable, record.existing_settlement_status),
       okText: "审核通过",
       cancelText: "取消",
       onOk: () => approveMutation.mutateAsync(record.id).catch(() => undefined),

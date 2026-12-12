@@ -74,4 +74,3 @@ if __name__ == "__main__":
     parser.add_argument("destination", type=Path)
     args = parser.parse_args()
     export(args.source, args.destination)
-

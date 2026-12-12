@@ -294,6 +294,15 @@ describe("推广列表 · 审核按 ui.actions.review", () => {
     return { dialog, ok: () => fireEvent.click(within(dialog).getByRole("button", { name: "审核通过" })) };
   }
 
+  it("部分付款的历史合作只显示剩余应付", async () => {
+    const row = promotion({ quote_amount: "120.00", review_payable: "100.00", ui: { actions: { review: ENABLED }, edits: [] } });
+    const { dialog } = await approve(row, row);
+    expect(within(dialog).getByText(/应付 ¥100\.00/)).toBeTruthy();
+    expect(dialog.textContent).not.toContain("¥120.00");
+    fireEvent.click(within(dialog).getByText(/取\s*消/));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("确认框写应付与去向；成功提示按 review_outcome（应付 0 → 直接已结款）", async () => {
     const row = promotion({ quote_amount: "0.00", cooperation_mode: "置换", ui: { actions: { review: ENABLED }, edits: [] } });
     const { dialog, ok } = await approve(row, { ...row, settlement_status: "已结款", review_outcome: "settled_directly" });

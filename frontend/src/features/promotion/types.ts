@@ -253,6 +253,7 @@ export interface Promotion {
    * 缺这个键（undefined）= 拿不到，确认框不写去向。
    */
   existing_settlement_status?: string | null;
+  review_payable?: string | null; // 历史已付从本次应付中扣除，金额受字段权限控制
   // 通用
   is_active: boolean;
   created_at: string;

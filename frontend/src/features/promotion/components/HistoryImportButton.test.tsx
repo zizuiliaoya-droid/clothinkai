@@ -39,4 +39,3 @@ it("only commits checked eligible rows after a separate confirmation", async () 
   expect(form.get("selected_ids")).toBe('["WIN-1"]');
   expect(form.get("preview_token")).toBe("test-preview");
 });
-

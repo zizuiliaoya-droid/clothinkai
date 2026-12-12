@@ -196,6 +196,12 @@ class ReturnFreightService(PromotionServiceBase):
         ensure_scope(actor, "promotion", "write")
         ensure_freight_amount_write(actor)
         ensure_active(promotion)
+        history = promotion.history_import or {}
+        if (
+            history.get("closed_at_import")
+            or Decimal(history.get("data", {}).get("freight", "0")) > 0
+        ):
+            raise FreightStateConflictError("已归档或已有历史实付运费，不能再提交寄回运费")
         if promotion.recall_status != "召回成功":
             raise FreightValidationError("召回成功后才能提交寄回运费")
         if promotion.completed_at is not None and not automatic and not actor.is_star:

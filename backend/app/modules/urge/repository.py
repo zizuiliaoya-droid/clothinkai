@@ -463,6 +463,7 @@ class UrgeTaskRepository:
                     WHERE p.tenant_id = :tenant_id
                       AND p.style_id = :style_id
                       AND p.is_active = true
+                      AND p.completed_at IS NULL AND p.recall_status <> '召回中'
                       AND p.publish_status IN ('未发布', '异常')
                     ORDER BY p.scheduled_publish_date ASC NULLS LAST
                     """
@@ -499,6 +500,7 @@ class UrgeTaskRepository:
                     FROM promotion p
                     WHERE p.tenant_id = :tenant_id
                       AND p.is_active = true
+                      AND p.completed_at IS NULL AND p.recall_status <> '召回中'
                       AND p.publish_status IN ('未发布', '异常')
                       AND p.scheduled_publish_date IS NOT NULL
                       AND p.scheduled_publish_date <= :upper

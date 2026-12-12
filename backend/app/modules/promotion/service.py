@@ -1022,6 +1022,8 @@ class PromotionService(
         # 「新建推广」「导入站外推广」（流程线 PR-5，8.4）：与建单接口、manual_promotion 上传同一判定
         if actor.perms.has(SCOPE_PROMOTION_CREATE, "write"):
             page_actions["create"] = {"state": "enabled"}
+        if self._can_import_history(actor):
+            page_actions["history_import"] = {"state": "enabled"}
         if can_import_write(actor.perms, "manual_promotion"):
             page_actions["import"] = {"state": "enabled"}
         return PromotionPage(
