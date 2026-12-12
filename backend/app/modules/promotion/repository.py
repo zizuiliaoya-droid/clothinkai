@@ -531,6 +531,7 @@ class PromotionRepository:
             LEFT JOIN goods_main g
               ON g.id = promotion.goods_main_id AND g.tenant_id = promotion.tenant_id
             WHERE promotion.is_active = true
+              AND promotion.completed_at IS NULL AND promotion.recall_status <> '召回中'
               AND promotion.publish_status IN ('未发布', '异常')
               AND promotion.scheduled_publish_date IS NOT NULL
               AND ({URGE_STATUS_SQL_EXPR}) IN ('催发', '重要催发', '超时')

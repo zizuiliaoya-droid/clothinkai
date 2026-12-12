@@ -132,7 +132,11 @@ def settlement_return_freight(doc: Any) -> Decimal:
         and doc.return_shipping_payer == "博主垫付"
         and doc.freight_status is None
     ):
-        return doc.return_shipping_fee or Decimal(0)
+        return max(
+            Decimal(0),
+            (doc.return_shipping_fee or Decimal(0))
+            - (getattr(doc, "historical_paid_freight", None) or Decimal(0)),
+        )
     return Decimal(0)
 
 
@@ -145,7 +149,11 @@ def _review_qr_ok(doc: Any) -> bool:
 def _review_freight_ok(doc: Any) -> bool:
     return doc.cooperation_mode != "寄拍" or (
         doc.return_shipping_fee is not None
-        and (doc.return_shipping_fee == 0 or doc.return_shipping_payer in ("博主垫付", "到付"))
+        and (
+            doc.return_shipping_fee == 0
+            or doc.return_shipping_payer in ("博主垫付", "到付")
+            or doc.return_shipping_fee == getattr(doc, "historical_paid_freight", None)
+        )
     )
 
 

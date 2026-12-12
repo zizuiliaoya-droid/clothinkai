@@ -761,6 +761,23 @@ class PromotionServiceBase:
     # 流程线矩阵（5.4）：当前用户、派生阶段、单据快照
     # ============================================================
 
+    @staticmethod
+    def _can_import_history(actor: FlowActor) -> bool:
+        return (
+            actor.perms.has("promotion_create", "write")
+            and actor.perms.has("promotion", "read")
+            and actor.perms.has("negotiation_all", "read")
+            and actor.perms.has("finance.settlement", "pay")
+            and can_write_field("settlement", "payment_amount", actor.field_ctx)
+            and all(
+                can_write_field("promotion", field, actor.field_ctx)
+                for field in ("quote_amount", "cost_snapshot", *RECEIVER_FIELDS)
+            )
+        )
+
+    async def can_import_history(self, user: User) -> bool:
+        return self._can_import_history(await self._flow_actor(user))
+
     async def _flow_actor(self, user: User) -> FlowActor:
         return await load_flow_actor(user.id, self._roles, self._perms)
 
@@ -928,6 +945,7 @@ class PromotionServiceBase:
         ctx = actor.field_ctx
         from app.modules.blogger.account_schemas import AccountSnapshot
         from app.modules.blogger.account_service import visible_snapshot
+        from app.modules.promotion.flow_matrix import settlement_return_freight
         from app.modules.promotion.fulfillment import fulfillment_summary
 
         can_see_quote = can_read_field("promotion", "quote_amount", ctx)
@@ -1196,6 +1214,14 @@ class PromotionServiceBase:
             goods_title=resolved_goods_title,
             goods_short_name=resolved_goods_short_name,
             quote_amount=(promotion.quote_amount if can_see_quote else None),
+            review_payable=(
+                (doc.quote_amount or Decimal("0.00")) + settlement_return_freight(doc)
+                if can_see_quote
+                and can_see_cost
+                and can_read_field("settlement", "payment_amount", ctx)
+                and promotion.settlement_status == "待核查"
+                else None
+            ),
             cost_snapshot=(promotion.cost_snapshot if can_see_cost else None),
             cooperation_mode=promotion.cooperation_mode,
             return_shipping_fee=(promotion.return_shipping_fee if can_see_cost else None),

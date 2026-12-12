@@ -809,7 +809,7 @@ class UrgeService:
             await self._session.execute(
                 _text(
                     """
-                    SELECT id, blogger_id, pr_id, publish_status, is_active, line_id
+                    SELECT id, blogger_id, pr_id, publish_status, is_active, line_id, completed_at, recall_status
                     FROM promotion
                     WHERE id = :pid AND tenant_id = :tid
                     """
@@ -821,7 +821,12 @@ class UrgeService:
         if promo is None:
             raise UrgeTaskNotFoundError(f"推广 {promotion_id} 不存在")
         await self._require_promotion_scope(promotion_id, user)
-        if not promo["is_active"] or promo["publish_status"] not in _URGEABLE_PUBLISH_STATUS:
+        if (
+            not promo["is_active"]
+            or promo["publish_status"] not in _URGEABLE_PUBLISH_STATUS
+            or promo["completed_at"] is not None
+            or promo["recall_status"] == "召回中"
+        ):
             raise UrgeNotApplicableError(
                 "只有未发布 / 异常状态的推广单可以催发",
                 details={

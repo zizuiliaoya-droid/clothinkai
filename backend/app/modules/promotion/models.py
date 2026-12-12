@@ -66,6 +66,10 @@ class Promotion(TenantScopedModel):
     """
 
     __tablename__ = "promotion"
+    history_import: Mapped[dict | None] = mapped_column(
+        JSONB(none_as_null=True),  # type: ignore[no-untyped-call]
+        nullable=True,
+    )
     repeat_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     approved_conditions: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     pending_conditions: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
@@ -328,6 +332,13 @@ class Promotion(TenantScopedModel):
     is_active: Mapped[bool] = mapped_column(nullable=False, server_default=text("true"))
 
     __table_args__ = (
+        Index(
+            "uq_promotion_history_source",
+            "tenant_id",
+            text("(history_import ->> 'source_id')"),
+            unique=True,
+            postgresql_where=text("history_import IS NOT NULL"),
+        ),
         Index("idx_promotion_sales_link", "tenant_id", "sales_platform_product_id"),
         # 业务键唯一（部分索引：仅 active 行参与唯一性）
         Index(

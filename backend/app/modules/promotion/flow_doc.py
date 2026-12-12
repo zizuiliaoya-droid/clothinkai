@@ -72,6 +72,8 @@ class PromotionDoc(FlowDocBase):
     retro_status: str = "未开始"
     completed_at: datetime | None = None
     freight_status: str | None = None
+    historical_closed: bool = False
+    historical_paid_freight: Decimal | None = None
     return_shipping_fee: Decimal | None = None
     return_shipping_payer: str | None = None
 
@@ -90,6 +92,8 @@ class PromotionDoc(FlowDocBase):
         「标记完成」（``urge_complete``）不在这里：它的状态在催发任务上（进行中才能点），按钮只在催发页。
         """
         allowed: set[str] = {"comment"}
+        if self.historical_closed:
+            return frozenset(allowed)
         active = self.is_active and self.publish_status != "已删除"
         if active and self.completed_at is None:
             if self.publish_status == "未发布":
@@ -162,7 +166,16 @@ def build_promotion_doc(
 
     ``settlement_status``：结款单状态（没有结款单传 None），不给默认值——漏传会让收款码锁静默放开。
     """
+    history = getattr(promotion, "history_import", None) or {}
+    saved = history.get("data", {})
+    fee = promotion.quote_amount
+    if saved.get("payment") in {"已结清", "无需付款"}:
+        fee = Decimal(0)
+    elif saved.get("payment") == "部分付款":
+        fee = max(Decimal(0), promotion.quote_amount - Decimal(saved["paid"]))
     return PromotionDoc(
+        historical_closed=bool(history.get("closed_at_import")),
+        historical_paid_freight=Decimal(saved["freight"]) if saved.get("freight") else None,
         stage=stage,
         published_stage=published_stage,
         state=stage,
@@ -181,7 +194,7 @@ def build_promotion_doc(
         promotion_settlement_status=promotion.settlement_status,
         settlement_status=settlement_status,
         freight_status=freight_status,
-        quote_amount=promotion.quote_amount,
+        quote_amount=fee,
         has_payment_qr=promotion.payment_qr_attachment_id is not None,
         retro_status=promotion.retro_status,
         completed_at=promotion.completed_at,

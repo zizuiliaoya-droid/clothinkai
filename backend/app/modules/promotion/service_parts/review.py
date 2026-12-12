@@ -116,7 +116,7 @@ class PromotionReviewMixin(PromotionServiceBase):
             # ④ 寄拍要有寄回单号（或召回成功且有召回寄回截图）⑤ 应付 > 0 要有收款码 → 缺了 422 FLOW_GATE_MISSING
             ensure_gates(actor, doc, "review")
             # PR预填的博主垫付运费也属于本次应付，零服务费不能直接跳过运费付款。
-            if (promotion.quote_amount or Decimal(0)) + settlement_return_freight(doc) <= 0:
+            if (doc.quote_amount or Decimal(0)) + settlement_return_freight(doc) <= 0:
                 # R3：直接已结款，不发事件、不建结款单
                 to_state = SettlementStatus.SETTLED.value
                 action_name = "approve_no_payment"
@@ -203,9 +203,8 @@ class PromotionReviewMixin(PromotionServiceBase):
             review_payload = {"destination": to_state}
             if updated.quote_amount is not None:
                 # 金额存字符串（6.3）；读时过服务费字段规则（运营删）
-                review_payload["payable"] = str(
-                    updated.quote_amount + settlement_return_freight(doc)
-                )
+                payable = (doc.quote_amount or Decimal(0)) + settlement_return_freight(doc)
+                review_payload["payable"] = format(payable, ".2f")
         else:
             review_event = LineEventType.REVIEW_REJECTED
             review_payload = {"reject_category": reject_category}
@@ -256,7 +255,7 @@ class PromotionReviewMixin(PromotionServiceBase):
                 promotion_internal_code=updated.internal_code,
                 blogger_id=updated.blogger_id,
                 style_id=updated.style_id,
-                amount=updated.quote_amount,
+                amount=doc.quote_amount or Decimal(0),
                 pr_id=updated.pr_id,
                 requested_by=user.id,
                 requested_at=now,

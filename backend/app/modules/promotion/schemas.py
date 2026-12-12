@@ -594,6 +594,7 @@ class PlatformPostResponse(BaseModel):
 
 
 class PromotionResponse(BaseModel):
+    review_payable: Decimal | None = None
     can_adjust_conditions: bool = False
     can_confirm_conditions: bool = False
     repeat_reason: str | None = None
